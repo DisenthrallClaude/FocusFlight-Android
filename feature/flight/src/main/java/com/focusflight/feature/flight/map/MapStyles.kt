@@ -27,7 +27,7 @@ object MapStyles {
     )
 
     private fun palette(look: MapLook) = when (look) {
-        MapLook.Graphite -> Palette("#3B3B3D", "#0E0E10", "#3F3F41", "#4A4A4D", "#58585C", "#6A6A6E", "#4C4C50", "#5A5A5E", "#F2F2F4", "#1A1A1C", "#000000", "#5A5A5E", 0.35)
+        MapLook.Graphite -> Palette("#474749", "#131315", "#4A4A4C", "#5B5B5F", "#6E6E72", "#727276", "#545458", "#626266", "#F4F4F6", "#1A1A1C", "#000000", "#6A6A6E", 0.45)
         MapLook.Silver -> Palette("#8C8C90", "#3A3A3D", "#86868A", "#A2A2A6", "#B6B6BA", "#B0B0B4", "#9A9A9E", "#B4B4B8", "#141416", "#D8D8DC", "#2A2A2D", "#DCDCE0", 0.30)
         MapLook.Relief -> Palette("#2E2E30", "#08080A", "#323234", "#3E3E41", "#4C4C50", "#5E5E62", "#434346", "#515155", "#EDEDEF", "#121214", "#000000", "#7A7A7E", 0.75)
     }
@@ -52,9 +52,9 @@ object MapStyles {
         layers.put(layer("aeroway", "fill", "aeroway", obj("fill-color" to p.roadMajor, "fill-opacity" to 0.8)).put("filter", JSONArray("[\"==\",[\"geometry-type\"],\"Polygon\"]")))
         layers.put(layer("runway", "line", "aeroway", obj("line-color" to p.roadMajor, "line-width" to interp(10, 1, 15, 22)))
             .put("filter", JSONArray("[\"in\",[\"get\",\"class\"],[\"literal\",[\"runway\",\"taxiway\"]]]")))
-        layers.put(layer("roads-minor", "line", "transportation", obj("line-color" to p.road, "line-width" to interp(10, 0.3, 16, 3.0)))
+        layers.put(layer("roads-minor", "line", "transportation", obj("line-color" to p.road, "line-width" to interp(10, 0.5, 16, 3.6)))
             .put("filter", JSONArray("[\"in\",[\"get\",\"class\"],[\"literal\",[\"minor\",\"service\",\"tertiary\",\"secondary\"]]]")).put("minzoom", 10))
-        layers.put(layer("roads-major", "line", "transportation", obj("line-color" to p.roadMajor, "line-width" to interp(6, 0.4, 16, 5.0)))
+        layers.put(layer("roads-major", "line", "transportation", obj("line-color" to p.roadMajor, "line-width" to interp(6, 0.6, 16, 6.0)))
             .put("filter", JSONArray("[\"in\",[\"get\",\"class\"],[\"literal\",[\"motorway\",\"trunk\",\"primary\"]]]")))
         layers.put(layer("boundary", "line", "boundary", obj("line-color" to p.boundary, "line-opacity" to 0.45, "line-width" to 0.8, "line-dasharray" to JSONArray("[3,2]")))
             .put("filter", JSONArray("[\"<=\",[\"get\",\"admin_level\"],4]")))
