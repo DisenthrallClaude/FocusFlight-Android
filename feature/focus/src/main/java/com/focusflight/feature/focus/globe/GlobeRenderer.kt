@@ -82,7 +82,8 @@ class GlobeRenderer(
         view.scene = scene
         view.camera = camera
         view.blendMode = View.BlendMode.TRANSLUCENT
-        view.antiAliasing = View.AntiAliasing.FXAA
+        // FXAA fails to compile on some GLES 3.0 drivers (SwiftShader); 4× MSAA alone is clean on a sphere.
+        view.antiAliasing = View.AntiAliasing.NONE
         view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply {
             enabled = true; sampleCount = 4
         }
