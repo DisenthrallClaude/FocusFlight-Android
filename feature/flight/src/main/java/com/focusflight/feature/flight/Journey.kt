@@ -152,7 +152,7 @@ fun FlightJourneyScreen(
     val inIntro = t < Take.END
     val progress = freezeProgress ?: if (ending == Ending.None) f.progress(now) else 1f
     val pos = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, progress.toDouble())
-    val ahead = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, (progress + 0.002).coerceAtMost(1f).toDouble())
+    val ahead = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, (progress + 0.002f).coerceAtMost(1f).toDouble())
     val course = if (progress < 0.998f) Geo.bearing(pos.first, pos.second, ahead.first, ahead.second) else Geo.bearing(b.from.lat, b.from.lon, b.to.lat, b.to.lon)
     val routeCourse = Geo.bearing(b.from.lat, b.from.lon, b.to.lat, b.to.lon)
 
