@@ -13,7 +13,7 @@ adb emu geo fix 114.9336 25.8292 || true
 sleep 2
 adb emu geo fix 114.9336 25.8292 || true
 adb logcat -c
-adb shell screenrecord --time-limit 14 --bit-rate 8000000 /sdcard/intro.mp4 &
+adb shell screenrecord --time-limit 40 --bit-rate 8000000 /sdcard/intro.mp4 &
 REC=$!
 sleep 1
 adb shell am start -W -n $PKG/.MainActivity
@@ -22,6 +22,8 @@ sleep 4;  adb exec-out screencap -p > shots/emu_02_t7s.png
 sleep 6;  adb exec-out screencap -p > shots/emu_03_p1_settled.png
 wait $REC
 adb pull /sdcard/intro.mp4 shots/intro.mp4 || true
+sleep 12; adb exec-out screencap -p > shots/emu_03b_p1_t27s.png
+sleep 10; adb exec-out screencap -p > shots/emu_03c_p1_t37s.png
 
 # drag the globe
 adb shell input swipe 300 1300 900 1150 350
