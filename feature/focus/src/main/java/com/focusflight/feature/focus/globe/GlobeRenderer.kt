@@ -93,6 +93,11 @@ class GlobeRenderer(
         view.colorGrading = ColorGrading.Builder()
             .toneMapper(ToneMapper.Filmic())
             .build(engine)
+        if (isSoftwareEmulator()) {
+            // SwiftShader's GLSL compiler rejects Filament's post-process shaders (fxaa/blit) and aborts
+            // the render thread. On emulators render straight to the swap chain (no tone mapping/MSAA).
+            view.isPostProcessingEnabled = false
+        }
         renderer.clearOptions = renderer.clearOptions.apply {
             clear = true
             clearColor = floatArrayOf(0f, 0f, 0f, 0f)
@@ -153,6 +158,11 @@ class GlobeRenderer(
         asset = a
         // Texture decode happens on Filament's job system; we poll progress each frame.
         resourceLoader.asyncBeginLoad(a)
+    }
+
+    private fun isSoftwareEmulator(): Boolean {
+        val b = android.os.Build.HARDWARE + "|" + android.os.Build.PRODUCT + "|" + android.os.Build.FINGERPRINT
+        return listOf("ranchu", "goldfish", "sdk_gphone", "emulator", "generic").any { b.contains(it, ignoreCase = true) }
     }
 
     fun start() {
