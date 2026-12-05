@@ -8,7 +8,9 @@ PKG=com.focusflight.club
 adb wait-for-device
 adb shell settings put global hide_error_dialogs 1 || true
 dismiss_anr() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  # only pay for a uiautomator dump when a system dialog is actually up (dump waits for UI idle)
+  adb shell dumpsys window | grep -qE "Application Not Responding|Application Error|isn't responding|keeps stopping" || return 0
+  timeout 15 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
   XY=$(python3 - <<'PY'
 import re
@@ -47,7 +49,7 @@ START=$(date +%s)
 i=0
 while [ $(( $(date +%s) - START )) -lt 150 ]; do
   T=$(( $(date +%s) - START ))
-  adb exec-out screencap -p > shots/flow/f_$(printf %03d $i)_t${T}s.png
+  timeout 10 adb exec-out screencap -p > shots/flow/f_$(printf %03d $i)_t${T}s.png
   i=$((i+1))
   [ $((i % 12)) -eq 0 ] && dismiss_anr
   sleep 0.4

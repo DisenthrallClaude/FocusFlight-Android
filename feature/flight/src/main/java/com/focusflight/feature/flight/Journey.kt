@@ -316,7 +316,7 @@ fun FlightJourneyScreen(
         // ---------- map ----------
         val style = remember(look) { MapStyles.json(look, buildings3d = true, labels = true) }
         LaunchedEffect(style, controller.ready) { if (controller.ready && controller.styleJson != style) controller.setStyle(style) }
-        FlightMap(controller, style, k0, gestures = false)
+        FlightMap(controller, style, k0, gestures = false, attributionBottomDp = 112)
 
         // ---------- plane geometry (screen space) ----------
         val tick = controller.cameraTick

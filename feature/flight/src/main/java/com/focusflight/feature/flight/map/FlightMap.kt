@@ -189,6 +189,7 @@ fun FlightMap(
     initial: Cam,
     modifier: Modifier = Modifier,
     gestures: Boolean = true,
+    attributionBottomDp: Int = 8,
     onReady: (MapController) -> Unit = {},
 ) {
     val inspection = LocalInspectionMode.current || MapPreview.enabled
@@ -235,7 +236,7 @@ fun FlightMap(
                 isRotateGesturesEnabled = false; isTiltGesturesEnabled = false
                 isScrollGesturesEnabled = gestures; isZoomGesturesEnabled = gestures; isDoubleTapGesturesEnabled = gestures
                 attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
-                setAttributionMargins(24, 0, 0, 24)
+                val d = ctx.resources.displayMetrics.density; setAttributionMargins((16 * d).toInt(), 0, 0, (attributionBottomDp * d).toInt())
             }
             m.addOnCameraMoveListener { controller.cameraTick++ }
             m.addOnCameraMoveStartedListener { reason ->
