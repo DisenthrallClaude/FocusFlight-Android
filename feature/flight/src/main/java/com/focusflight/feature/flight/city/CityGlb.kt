@@ -126,6 +126,27 @@ object CityGlb {
                 white.box(ax + (bx - ax) * tt, ay + (by - ay) * tt, seg * 1.04, w, 3.0, rot, z - 3)
             }
         }
+        // signature buildings, approximated with boxes for the real-time path
+        val lms = d.optJSONArray("landmarks") ?: JSONArray()
+        for (i in 0 until lms.length()) {
+            val L = lms.getJSONObject(i)
+            val x = L.getDouble("x"); val y = L.getDouble("y"); val h = L.getDouble("h"); val sz = L.getDouble("s"); val r = L.optDouble("rot", 0.0)
+            when (L.getString("type")) {
+                "spire" -> { var z = TOP; for (k in 0 until 6) { val w = sz * (1 - 0.13 * k); glass.box(x, y, w, w, h * 0.15, r + k * 4, z); z += h * 0.15 }; white.box(x, y, 3.0, 3.0, h * 0.16, 0.0, z) }
+                "twist" -> for (k in 0 until 36) glass.box(x, y, sz, sz * 0.82, h / 36 + 0.2, r + k * 2.6, TOP + k * h / 36)
+                "blade" -> for (k in 0 until 24) { val f = k / 24.0; glass.box(x + cos(Math.toRadians(r)) * sz * 0.35 * f, y + sin(Math.toRadians(r)) * sz * 0.35 * f, sz * (1 - 0.75 * f), sz * 0.42, h / 24 + 0.2, r, TOP + f * h) }
+                "tvtower" -> {
+                    white.box(x, y, sz * 2, sz * 2, h * 0.95, 0.0, TOP)
+                    for ((zz, rr) in listOf(0.32 to 34.0, 0.68 to 26.0, 0.83 to 12.0)) { glass.box(x, y, rr * 2, rr * 2, rr * 1.4, 45.0, TOP + h * zz - rr * 0.7); glass.box(x, y, rr * 1.4, rr * 1.4, rr * 2, 0.0, TOP + h * zz - rr) }
+                }
+                "stadium" -> for (k in 0 until 28) {
+                    val a = k * 2 * Math.PI / 28
+                    val px = sz * cos(a); val py = sz * 0.74 * sin(a); val ra = Math.toRadians(r)
+                    white.box(x + px * cos(ra) - py * sin(ra), y + px * sin(ra) + py * cos(ra), sz * 0.26, 46.0, 30.0, Math.toDegrees(a + ra) + 90, TOP)
+                }
+                "dome" -> for (k in 0 until 5) { val f = k / 5.0; val w = sz * 2 * kotlin.math.sqrt(1 - f * f); glass.box(x, y, w, w, sz * 0.62 / 5, 22.5 * k, TOP + f * sz * 0.62) }
+            }
+        }
         sea.quad(doubleArrayOf(-60000.0, -60000.0, 0.0), doubleArrayOf(60000.0, -60000.0, 0.0), doubleArrayOf(60000.0, 60000.0, 0.0), doubleArrayOf(-60000.0, 60000.0, 0.0))
         return write(parts.filter { it.idx.size > 0 })
     }

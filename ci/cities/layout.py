@@ -74,6 +74,7 @@ class City:
         self.clouds = []     # [x, y, z, sx, sy, sz, rot]
         self.cam = None
         self.screen = {}
+        self.landmarks = []
 
     def add_land(self, ctrl_km, rough, iters=6):
         self.lands.append(landmass(ctrl_km, rough, self.rng, iters))
@@ -170,8 +171,16 @@ class City:
             self.parks.append([cx, cy, bw, bd, rot]); return
         self.blocks.append([cx, cy, bw, bd, rot])
         ca, sa = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+        mult = [1.0]
         def put(lx, ly, w, d, h, z0=0.8, mat=0, r_extra=0):
-            self.buildings.append([cx + lx * ca - ly * sa, cy + lx * sa + ly * ca, w, d, h, rot + r_extra, z0, mat])
+            # every lot gets its own height multiplier (heavy tail: a few stand-out towers per district);
+            # stacked crowns reuse their base's multiplier so they stay seated on it
+            if z0 <= 0.81:
+                r = rng.random()
+                mult[0] = rng.uniform(1.9, 3.3) if r < 0.09 else rng.uniform(1.2, 1.8) if r < 0.33 else rng.uniform(0.75, 1.2) if r < 0.68 else rng.uniform(0.32, 0.75)
+                if h * mult[0] > 560: mult[0] = 560 / h
+            k = mult[0]
+            self.buildings.append([cx + lx * ca - ly * sa, cy + lx * sa + ly * ca, w, d, h * k, rot + r_extra, 0.8 + (z0 - 0.8) * k, mat])
         if I > 0.5:
             # podium + 1-2 towers with setbacks
             put(0, 0, bw * 0.92, bd * 0.9, rng.uniform(14, 30))
@@ -249,6 +258,31 @@ class City:
         self.parks = [b for b in self.parks if vis(b[0], b[1])]
         self.containers = [b for b in self.containers if vis(b[0], b[1])]
 
+    def add_landmarks(self):
+        """Signature buildings: a needle supertall, a twisting tower, a TV tower, a stadium and a domed hall."""
+        rng = random.Random(self.seed * 7 + 3)
+        self.landmarks = []
+        land = unary_union(self.lands)
+        blocks = [b for b in self.blocks if land.contains(Point(b[0], b[1]).buffer(90))]
+        def spot(lo, hi, near=None, maxd=1e9):
+            c = [b for b in blocks if lo <= self.intensity(b[0], b[1])[0] <= hi and (near is None or math.hypot(b[0] - near[0], b[1] - near[1]) < maxd)]
+            return rng.choice(c) if c else None
+        def clear(x, y, r):
+            self.buildings = [b for b in self.buildings if math.hypot(b[0] - x, b[1] - y) > r + max(b[2], b[3]) / 2]
+        c0 = self.cbds[0]; c1 = self.cbds[1] if len(self.cbds) > 1 else self.cbds[0]
+        b = spot(0.75, 2, (c0[0], c0[1]), c0[2] * 0.6)
+        if b: clear(b[0], b[1], 45); self.landmarks.append(dict(type='spire', x=b[0], y=b[1], h=rng.uniform(560, 640), s=54, rot=b[4]))
+        b = spot(0.6, 2, (c1[0], c1[1]), c1[2] * 0.8)
+        if b: clear(b[0], b[1], 40); self.landmarks.append(dict(type='twist', x=b[0], y=b[1], h=rng.uniform(380, 460), s=46, rot=b[4]))
+        b = spot(0.6, 2, (c0[0], c0[1]), c0[2] * 1.1)
+        if b: clear(b[0], b[1], 35); self.landmarks.append(dict(type='blade', x=b[0], y=b[1], h=rng.uniform(300, 380), s=40, rot=b[4] + 35))
+        b = spot(0.15, 0.45)
+        if b: clear(b[0], b[1], 30); self.landmarks.append(dict(type='tvtower', x=b[0], y=b[1], h=rng.uniform(380, 460), s=10, rot=0))
+        b = spot(0.12, 0.4)
+        if b: clear(b[0], b[1], 170); self.landmarks.append(dict(type='stadium', x=b[0], y=b[1], h=34, s=150, rot=b[4]))
+        b = spot(0.25, 0.6)
+        if b: clear(b[0], b[1], 90); self.landmarks.append(dict(type='dome', x=b[0], y=b[1], h=60, s=85, rot=0))
+
     def basis(self):
         f = np.array(self.cam['fwd']); z = np.array([0, 0, 1.0])
         r = np.cross(f, z); r /= np.linalg.norm(r); u = np.cross(r, f)
@@ -270,7 +304,7 @@ class City:
         return (c + d * k).tolist()
 
     def route(self, origin_screen=(0.075, 0.272), lift=950):
-        self.frame(); self.cull()
+        self.frame(); self.add_landmarks(); self.cull()
         o = self.unproject_ground(*origin_screen)
         a = self.airport_pt
         # extend the track back so the visible arc enters at the origin sphere
@@ -300,7 +334,7 @@ class City:
                  blocks=[[round(v, 2) for v in b] for b in self.blocks],
                  parks=[[round(v, 2) for v in b] for b in self.parks],
                  runway=self.runway, airport=list(self.airport_pt), bridges=self.bridges, piers=self.piers,
-                 containers=[[round(v, 2) for v in c] for c in self.containers], towers=self.towers,
+                 containers=[[round(v, 2) for v in c] for c in self.containers], towers=self.towers, landmarks=self.landmarks,
                  breakwaters=self.breakwaters, clouds=self.clouds, cam=self.cam, route3d=self.route3d, screen=self.screen,
                  resolution=[W, H])
         json.dump(d, open(path, 'w'))

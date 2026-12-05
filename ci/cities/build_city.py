@@ -284,6 +284,55 @@ for x, y, r, h in D.get('towers', []):
     bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=(x, y, TOP + h / 2), vertices=24)
     ob = bpy.context.active_object; ob.data.materials.append(M['white'])
 
+# signature buildings
+lm_glass = Batch('landmark_glass', M['glass']); lm_white = Batch('landmark_white', M['bldg'])
+def smooth(ob):
+    for pl in ob.data.polygons: pl.use_smooth = True
+for L in D.get('landmarks', []):
+    x, y, h, sz, r = L['x'], L['y'], L['h'], L['s'], L.get('rot', 0)
+    t = L['type']
+    if t == 'spire':
+        z = TOP; tiers = 6
+        for k in range(tiers):
+            th = h * 0.15; w = sz * (1 - 0.13 * k)
+            lm_glass.box(x, y, w, w, th, r + k * 4, z, tint=1.05); z += th
+            lm_white.box(x, y, w * 1.04, w * 1.04, 2.5, r + k * 4, z - 1.2)
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=sz * 0.22, radius2=0.6, depth=h * 0.16, location=(x, y, z + h * 0.08))
+        bpy.context.active_object.data.materials.append(M['bridge'])
+    elif t == 'twist':
+        n = 36
+        for k in range(n):
+            lm_glass.box(x, y, sz, sz * 0.82, h / n + 0.2, r + k * 2.6, TOP + k * h / n, tint=1.0 + 0.1 * (k % 2))
+    elif t == 'blade':
+        n = 24
+        for k in range(n):
+            f = k / n
+            lm_glass.box(x + math.cos(math.radians(r)) * sz * 0.35 * f, y + math.sin(math.radians(r)) * sz * 0.35 * f, sz * (1 - 0.75 * f), sz * 0.42, h / n + 0.2, r, TOP + f * h, tint=1.08)
+    elif t == 'tvtower':
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=sz, depth=h * 0.9, location=(x, y, TOP + h * 0.45))
+        bpy.context.active_object.data.materials.append(M['bridge']); smooth(bpy.context.active_object)
+        for zz, rr in ((0.32, 34), (0.68, 26), (0.83, 12)):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=rr, location=(x, y, TOP + h * zz))
+            bpy.context.active_object.data.materials.append(M['glass']); smooth(bpy.context.active_object)
+        for k in range(3):
+            a = math.radians(k * 120)
+            bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=sz * 0.6, depth=h * 0.36, location=(x + math.cos(a) * 30, y + math.sin(a) * 30, TOP + h * 0.16))
+            ob = bpy.context.active_object; ob.rotation_euler = (math.sin(a) * 0.28, -math.cos(a) * 0.28, 0); ob.data.materials.append(M['bridge'])
+        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=1.6, depth=h * 0.2, location=(x, y, TOP + h * 1.0))
+        bpy.context.active_object.data.materials.append(M['white'])
+    elif t == 'stadium':
+        bpy.ops.mesh.primitive_torus_add(major_radius=sz, minor_radius=26, major_segments=64, minor_segments=16, location=(x, y, TOP + 14))
+        ob = bpy.context.active_object; ob.scale = (1, 0.74, 0.62); ob.rotation_euler = (0, 0, math.radians(r)); ob.data.materials.append(M['white']); smooth(ob)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=sz * 0.78, depth=1.2, location=(x, y, TOP + 0.8))
+        ob = bpy.context.active_object; ob.scale = (1, 0.7, 1); ob.rotation_euler = (0, 0, math.radians(r)); ob.data.materials.append(M['park'])
+    elif t == 'dome':
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=sz, location=(x, y, TOP - sz * 0.1))
+        ob = bpy.context.active_object; ob.scale = (1, 1, 0.62); ob.data.materials.append(M['glass']); smooth(ob)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=sz * 1.12, depth=6, location=(x, y, TOP + 3))
+        bpy.context.active_object.data.materials.append(M['white'])
+if lm_glass.v: objs['landmark_glass'] = lm_glass.build()
+if lm_white.v: objs['landmark_white'] = lm_white.build()
+
 # sea
 bpy.ops.mesh.primitive_plane_add(size=120000, location=(0, 0, 0))
 sea = bpy.context.active_object; sea.data.materials.append(M['water'])
