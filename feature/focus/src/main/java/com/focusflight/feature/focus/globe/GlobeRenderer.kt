@@ -86,7 +86,6 @@ class GlobeRenderer(
         view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply {
             enabled = true; sampleCount = 4
         }
-        view.isShadowingEnabled = false
         view.bloomOptions = view.bloomOptions.apply {
             enabled = true; strength = 0.045f; levels = 7; threshold = true
         }
