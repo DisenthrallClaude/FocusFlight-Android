@@ -1,0 +1,46 @@
+name: cities
+
+on:
+  push:
+    paths:
+      - 'ci/cities/**'
+      - '.github/workflows/cities.yml'
+  workflow_dispatch: {}
+
+concurrency:
+  group: cities-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        city: [harbor, isles, delta, bay]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: blender
+          key: blender-4.2.0
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz -o b.tar.xz
+          mkdir blender && tar -xf b.tar.xz -C blender --strip-components=1
+      - name: System libs
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 > /dev/null
+      - name: Render ${{ matrix.city }}
+        run: |
+          read S SC < ci/cities/render.cfg
+          ./blender/blender -b --factory-startup -noaudio -P ci/cities/build_city.py -- ci/cities/${{ matrix.city }}.json out $S $SC 2>&1 | grep -vE "^Fra:|Sample [0-9]+/" | tail -200
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: city-${{ matrix.city }}
+          path: out/

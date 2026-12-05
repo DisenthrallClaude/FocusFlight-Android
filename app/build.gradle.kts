@@ -14,6 +14,8 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "1.0.0-full"
+        // phones (64/32-bit ARM) + the x86_64 CI emulator; 32-bit x86 dropped to keep the APK lean
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     buildTypes {
         release {
