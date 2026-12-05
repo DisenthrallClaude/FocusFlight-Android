@@ -269,7 +269,7 @@ class City:
         k = -c[2] / d[2]
         return (c + d * k).tolist()
 
-    def route(self, origin_screen=(0.075, 0.272), lift=1300):
+    def route(self, origin_screen=(0.075, 0.272), lift=950):
         self.frame(); self.cull()
         o = self.unproject_ground(*origin_screen)
         a = self.airport_pt
@@ -280,7 +280,7 @@ class City:
         for k in range(n + 1):
             t = k / n
             x = ox + (a[0] - ox) * t; y = oy + (a[1] - oy) * t
-            hgt = lift * math.sin(math.pi * (0.5 + 0.5 * t)) ** 1.15  # starts high, lands at the runway
+            hgt = lift * (0.45 * (1 - t) + 1.2 * math.sin(math.pi * t)) * (1 - t) ** 0.25  # arches up from the origin, lands on the runway
             track.append([x, y, hgt])
         self.route3d = track
         self.screen = dict(
