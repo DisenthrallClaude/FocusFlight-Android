@@ -74,6 +74,7 @@ M['pier'], _ = principled('pier', (0.24, 0.24, 0.25), 0.85)
 M['white'], _ = principled('white', (0.78, 0.78, 0.8), 0.45)
 M['cont'] = building_mat('cont', (0.42, 0.42, 0.44), (0.5, 0.5, 0.52), 0.6, 0.2, 0.0)
 M['bridge'], _ = principled('bridge', (0.62, 0.62, 0.64), 0.5, 0.3)
+M['glassp'], _ = principled('glassp', (0.42, 0.43, 0.46), 0.22, 0.6)
 
 # water: near-black glossy sea with two octaves of ripples
 wm, wb = principled('water', (0.02, 0.022, 0.026), 0.3)
@@ -313,7 +314,7 @@ for L in D.get('landmarks', []):
         bpy.context.active_object.data.materials.append(M['bridge']); smooth(bpy.context.active_object)
         for zz, rr in ((0.32, 34), (0.68, 26), (0.83, 12)):
             bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=rr, location=(x, y, TOP + h * zz))
-            bpy.context.active_object.data.materials.append(M['glass']); smooth(bpy.context.active_object)
+            bpy.context.active_object.data.materials.append(M['glassp']); smooth(bpy.context.active_object)
         for k in range(3):
             a = math.radians(k * 120)
             bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=sz * 0.6, depth=h * 0.36, location=(x + math.cos(a) * 30, y + math.sin(a) * 30, TOP + h * 0.16))
@@ -327,7 +328,7 @@ for L in D.get('landmarks', []):
         ob = bpy.context.active_object; ob.scale = (1, 0.7, 1); ob.rotation_euler = (0, 0, math.radians(r)); ob.data.materials.append(M['park'])
     elif t == 'dome':
         bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=sz, location=(x, y, TOP - sz * 0.1))
-        ob = bpy.context.active_object; ob.scale = (1, 1, 0.62); ob.data.materials.append(M['glass']); smooth(ob)
+        ob = bpy.context.active_object; ob.scale = (1, 1, 0.62); ob.data.materials.append(M['glassp']); smooth(ob)
         bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=sz * 1.12, depth=6, location=(x, y, TOP + 3))
         bpy.context.active_object.data.materials.append(M['white'])
 if lm_glass.v: objs['landmark_glass'] = lm_glass.build()
