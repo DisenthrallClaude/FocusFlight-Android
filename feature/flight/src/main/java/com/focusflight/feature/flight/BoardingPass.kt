@@ -57,10 +57,20 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.runtime.mutableLongStateOf
+import com.focusflight.core.designsystem.FFSound
+import com.focusflight.core.designsystem.drawBrushedTitanium
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -99,30 +109,35 @@ private const val STUB_H = 82.5f  // barcode stub
 @Composable
 fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, startCheckedIn: Boolean = false, autoTear: Boolean = false, freezeTear: Float? = null) {
     val haptics = rememberHaptics()
+    val tilt by com.focusflight.core.designsystem.rememberTilt(enabled = freezeTear == null)
     val scope = rememberCoroutineScope()
     var checkedIn by remember { mutableStateOf(startCheckedIn) }
     val move = remember { Animatable(if (startCheckedIn) 1f else 0f) }
     val tear = remember { Animatable(freezeTear ?: 0f) }
     var released by remember { mutableStateOf(false) }
-    var fallY by remember { mutableFloatStateOf(0f) }
-    var fallRot by remember { mutableFloatStateOf(0f) }
-    var fallX by remember { mutableFloatStateOf(0f) }
+    val fall = remember { StubFall() }
+    var frameTick by remember { mutableLongStateOf(0L) }
     BackHandler { if (checkedIn && !released) { checkedIn = false; scope.launch { move.animateTo(0f, FFMotion.layout()); tear.snapTo(0f) } } else onBack() }
 
     fun release() {
         if (released) return
         released = true
-        haptics.engage()
+        haptics.engage(); FFSound.rip()
         scope.launch {
-            // simple rigid-body fall: gravity, initial kick, angular velocity, air drag
-            var vy = -260f; var vx = 60f; var w = 70f
+            // paper sheet: gravity against strong air drag, a leaf-like flutter about the long axis
+            // that couples into sideways glide, spin that slowly dies out
+            var vy = -320f; var vx = 90f; var w = 40f; var wf = 5.5f
             var last = 0L
-            while (fallY < 2600f) {
+            while (fall.y < 3200f) {
                 withFrameNanos { t ->
                     val dt = if (last == 0L) 0.016f else ((t - last) / 1e9f).coerceAtMost(0.05f)
                     last = t
-                    vy += 2600f * dt; vx *= (1f - 0.6f * dt); w *= (1f - 0.3f * dt)
-                    fallY += vy * dt; fallX += vx * dt; fallRot += w * dt
+                    val drag = 1.6f + 1.2f * kotlin.math.abs(sin(fall.flip))
+                    vy += (2300f - vy * drag) * dt
+                    vx += (cos(fall.flip) * 380f - vx * 1.3f) * dt
+                    w *= (1f - 0.5f * dt); wf *= (1f - 0.12f * dt)
+                    fall.y += vy * dt; fall.x += vx * dt; fall.rot += (w + vx * 0.05f) * dt; fall.flip += wf * dt
+                    frameTick = t
                 }
             }
         }
@@ -137,7 +152,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
             delay(900)
             var last = 0f
             tear.animateTo(1f, tween(1500, easing = LinearEasing)) {
-                if (value - last > 0.06f) { last = value; haptics.tear(0.3f + value * 0.5f) }
+                if (value - last > 0.06f) { last = value; haptics.tear(0.3f + value * 0.5f); FFSound.tear(0.35f + value * 0.5f) }
             }
             release()
         }
@@ -153,25 +168,17 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
         val topP7 = 160f / 667f * hDu
         val top = topP6 + (topP7 - topP6) * move.value
         Box(Modifier.fillMaxWidth().offset(y = top.du), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.requiredSize(PASS_W.du, (BODY_H + STUB_H).du)) {
-                PassBody(booking, dots = move.value > 0.5f, Modifier.align(Alignment.TopStart))
-                // the stub: peels (rotates about its right end) while tearing, then falls
-                val t = tear.value
-                val stubShape = RoundedCornerShape(10.du)
-                Box(
-                    Modifier.align(Alignment.TopStart).offset(y = BODY_H.du)
-                        .graphicsLayer {
-                            transformOrigin = TransformOrigin(1f, 0f)
-                            rotationZ = if (released) fallRot + 8f * t else 8f * t * t
-                            rotationX = 16f * t
-                            translationY = (if (released) fallY else 0f) + 10f * t * density
-                            translationX = if (released) fallX else -6f * t * density
-                            cameraDistance = 12f * density
-                            shadowElevation = (14f * (1f + t)) * density
-                            shape = stubShape
-                            clip = false
-                        },
-                ) { PassStub(booking, t) }
+            Box(Modifier.requiredSize(PASS_W.du, (BODY_H + STUB_H).du).graphicsLayer {
+                // the pass leans with the phone: a few degrees of real 3-D rotation, plus a slight lift
+                rotationY = tilt.x * 5f; rotationX = -tilt.y * 4f; cameraDistance = 14f * density
+            }) {
+                PassBody(booking, dots = move.value > 0.5f, Modifier.align(Alignment.TopStart), tilt = tilt)
+                // the stub: a deforming paper mesh — separates, hinges and curls while tearing, then flutters down
+                Box(Modifier.align(Alignment.TopStart).offset(y = BODY_H.du)) {
+                    TearStub(booking, tear.value, released, fall, frameTick)
+                }
+                // torn fibres left hanging on the body's lower edge
+                if (tear.value > 0f) TornEdgeFibres(tear.value, Modifier.align(Alignment.TopStart).offset(y = (BODY_H - 1).du))
                 // tearing gesture strip along the perforation
                 if (checkedIn && !released && freezeTear == null) {
                     Box(
@@ -187,7 +194,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
                                         val f = (x / size.width).coerceIn(0f, 1f)
                                         if (f > tear.value) {
                                             scope.launch { tear.snapTo(f) }
-                                            if (f - lastTick > 0.05f) { lastTick = f; haptics.tear(0.25f + f * 0.6f) }
+                                            if (f - lastTick > 0.05f) { lastTick = f; haptics.tear(0.25f + f * 0.6f); FFSound.tear(0.35f + f * 0.5f) }
                                         }
                                         if (f > 0.93f) release()
                                     }
@@ -276,9 +283,10 @@ private fun AirportTag(iata: String, city: String, modifier: Modifier, selected:
 
 /** Pass body (top part): header, route, seat/distance, boarding/date — on a dark card with a map. */
 @Composable
-fun PassBody(b: Booking, dots: Boolean, modifier: Modifier = Modifier) {
+fun PassBody(b: Booking, dots: Boolean, modifier: Modifier = Modifier, tilt: Offset = Offset.Zero) {
     val world = rememberAsset(if (dots) "img/world_dots.png" else "img/world_dark.png")
     val ds = LocalDesignScale.current
+    val emboss = androidx.compose.ui.text.rememberTextMeasurer()
     Box(modifier.requiredSize(PASS_W.du, BODY_H.du).shadow(22.dp, PassBodyShape, ambientColor = Color.Black, spotColor = Color.Black)) {
         Canvas(Modifier.fillMaxSize()) {
             val u = ds * density
@@ -291,6 +299,13 @@ fun PassBody(b: Booking, dots: Boolean, modifier: Modifier = Modifier) {
                         alpha = if (dots) 0.28f else 0.55f, filterQuality = FilterQuality.Medium)
                 }
                 drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), center = Offset(size.width * 0.3f, 0f), radius = size.width))
+                drawBrushedTitanium(tilt, u)
+                // embossed micro-print just above the perforation: lit lower lip, shadowed upper edge
+                val line = "FOCUS FLIGHT CLUB · ".repeat(8)
+                val style = FFType.mono(5.2.dsp).copy(letterSpacing = 0.18.em)
+                val y = size.height - 13f * u
+                drawText(emboss, line, Offset(16f * u, y + 0.5f * u), style.copy(color = Color.White.copy(alpha = 0.09f)), maxLines = 1, softWrap = false)
+                drawText(emboss, line, Offset(16f * u, y - 0.4f * u), style.copy(color = Color.Black.copy(alpha = 0.45f)), maxLines = 1, softWrap = false)
             }
             drawPath(path, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))), style = Stroke(1.dp.toPx()))
             drawLine(Color.White.copy(alpha = 0.18f), Offset(14f * u, size.height - 0.5f), Offset(size.width - 14f * u, size.height - 0.5f), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * u, 3f * u)))
@@ -388,3 +403,194 @@ private fun DrawScope.drawBarcode(b: Barcode, o: Offset, s: Size) {
 }
 
 @Suppress("unused") private val keepCorner = CornerRadius.Zero
+
+// =====================================================================================  P7 paper tear
+
+/** Top margin baked into the stub bitmap so the torn fibres can stick out above the edge. */
+private const val FIBRE_MARGIN_DU = 5f
+
+/** Stub artwork rendered once into a bitmap with a paper grain, fibres and a torn, fibrous top edge. */
+private fun buildStubBitmap(b: Booking, u: Float, density: Float, seed: Int): android.graphics.Bitmap {
+    val w = (PASS_W * u).toInt(); val h = (STUB_H * u).toInt(); val m = (FIBRE_MARGIN_DU * u).toInt()
+    val img = androidx.compose.ui.graphics.ImageBitmap(w, h + m)
+    val canvas = androidx.compose.ui.graphics.Canvas(img)
+    val pattern = barcode("${b.from.iata}${b.to.iata}${b.seat}${b.minutes}${b.createdAt / 60_000}")
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(density), androidx.compose.ui.unit.LayoutDirection.Ltr, canvas, Size(w.toFloat(), (h + m).toFloat())) {
+        translate(0f, m.toFloat()) {
+            val r = 10f * u; val notch = 8f * u
+            val p = Path().apply {
+                moveTo(0f, notch); arcTo(androidx.compose.ui.geometry.Rect(-notch, -notch, notch, notch), 90f, -90f, false)
+                lineTo(w - notch, 0f); arcTo(androidx.compose.ui.geometry.Rect(w - notch, -notch, w + notch, notch), 180f, -90f, false)
+                lineTo(w.toFloat(), h - r); quadraticTo(w.toFloat(), h.toFloat(), w - r, h.toFloat()); lineTo(r, h.toFloat()); quadraticTo(0f, h.toFloat(), 0f, h - r); close()
+            }
+            drawPath(p, Brush.verticalGradient(listOf(Color(0xFF2A2A2C), Color(0xFF1F1F21))))
+            drawPath(p, Color.White.copy(alpha = 0.10f), style = Stroke(1f * density))
+            drawBarcode(pattern, Offset(22.5f * u, 12f * u), Size(w - 45f * u, h - 32f * u))
+            // micro print under the code
+            drawLine(Color.White.copy(alpha = 0.12f), Offset(22.5f * u, h - 12f * u), Offset(w - 22.5f * u, h - 12f * u), 0.6f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.2f * u, 1.6f * u)))
+        }
+    }
+    val bmp = img.asAndroidBitmapCompat()
+    val c = android.graphics.Canvas(bmp)
+    val rnd = kotlin.random.Random(seed)
+    // paper grain: tiled noise, kept inside the artwork (SRC_ATOP)
+    val gs = 192
+    val noise = IntArray(gs * gs) { val v = rnd.nextInt(0, 256); android.graphics.Color.argb(rnd.nextInt(0, 34), v, v, v) }
+    val grain = android.graphics.Bitmap.createBitmap(noise, gs, gs, android.graphics.Bitmap.Config.ARGB_8888)
+    val atop = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP)
+    c.drawRect(0f, 0f, w.toFloat(), (h + m).toFloat(), android.graphics.Paint().apply {
+        shader = android.graphics.BitmapShader(grain, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT); xfermode = atop
+    })
+    // cellulose fibres: short curved hairs, light and dark
+    val fp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; xfermode = atop }
+    repeat(420) {
+        val x = rnd.nextFloat() * w; val y = m + rnd.nextFloat() * h
+        val len = (2f + rnd.nextFloat() * 9f) * u; val a = rnd.nextFloat() * 6.283f
+        fp.strokeWidth = (0.25f + rnd.nextFloat() * 0.5f) * density
+        val light = rnd.nextBoolean()
+        fp.color = if (light) android.graphics.Color.argb(rnd.nextInt(10, 30), 255, 255, 255) else android.graphics.Color.argb(rnd.nextInt(14, 40), 0, 0, 0)
+        val path = android.graphics.Path().apply {
+            moveTo(x, y); quadTo(x + kotlin.math.cos(a) * len * 0.5f + rnd.nextFloat() * u, y + kotlin.math.sin(a) * len * 0.5f + rnd.nextFloat() * u, x + kotlin.math.cos(a) * len, y + kotlin.math.sin(a) * len)
+        }
+        c.drawPath(path, fp)
+    }
+    // soft emboss of the bars: light top edge
+    // torn top edge: cut a jagged profile out of the artwork, then let fibres stick out of it
+    val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) }
+    val jag = android.graphics.Path().apply {
+        moveTo(0f, 0f); lineTo(0f, m + 1.2f * u)
+        var x = 0f
+        while (x < w) {
+            val d = (0.3f + rnd.nextFloat() * rnd.nextFloat() * 2.6f) * u
+            lineTo(x, m + d); x += (0.6f + rnd.nextFloat() * 1.8f) * u
+        }
+        lineTo(w.toFloat(), m + 1.0f * u); lineTo(w.toFloat(), 0f); close()
+    }
+    c.drawPath(jag, clear)
+    val hair = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
+    repeat((w / (1.4f * u)).toInt()) {
+        val x = rnd.nextFloat() * w
+        val len = (0.6f + rnd.nextFloat() * rnd.nextFloat() * 4.2f) * u
+        val ang = -1.5708f + (rnd.nextFloat() - 0.5f) * 1.6f
+        hair.strokeWidth = (0.22f + rnd.nextFloat() * 0.35f) * density
+        hair.color = android.graphics.Color.argb(rnd.nextInt(60, 150), 210, 210, 214)
+        val y0 = m + 1.6f * u
+        c.drawLine(x, y0, x + kotlin.math.cos(ang) * len, y0 + kotlin.math.sin(ang) * len, hair)
+    }
+    // pale torn rim (exposed paper core)
+    val rim = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE; strokeWidth = 0.9f * density; color = android.graphics.Color.argb(120, 200, 200, 204)
+    }
+    c.drawLine(0f, m + 1.4f * u, w.toFloat(), m + 1.4f * u, rim.apply { pathEffect = android.graphics.DiscretePathEffect(1.5f * u, 0.8f * u) })
+    return bmp
+}
+
+private fun androidx.compose.ui.graphics.ImageBitmap.asAndroidBitmapCompat(): android.graphics.Bitmap =
+    this.asAndroidBitmap().let { if (it.isMutable) it else it.copy(android.graphics.Bitmap.Config.ARGB_8888, true) }
+
+/** State of the stub once it came free: rigid body with a leaf-like flutter. */
+class StubFall {
+    var x = 0f; var y = 0f; var rot = 0f; var flip = 0f
+}
+
+/**
+ * The barcode stub drawn as a deforming paper mesh (Canvas.drawBitmapMesh):
+ *  · while tearing, the part left of the tear front separates downward from the perforation,
+ *    hinges about the front and curls its torn edge towards the viewer (lit per vertex: the
+ *    curl darkens, a crest highlight runs along it);
+ *  · after release it falls as a rigid sheet that flutters about its long axis (perspective
+ *    foreshortening + back-face darkening), with a soft shadow that spreads as it drops.
+ */
+@Composable
+fun TearStub(b: Booking, tear: Float, released: Boolean, fall: StubFall, frameTick: Long) {
+    val ds = LocalDesignScale.current
+    val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    val u = ds * dens
+    val bmp = remember(b, u) { buildStubBitmap(b, u, dens, (b.createdAt % 100_000).toInt()) }
+    val cols = 30; val rows = 10
+    val verts = remember { FloatArray((cols + 1) * (rows + 1) * 2) }
+    val colors = remember { IntArray((cols + 1) * (rows + 1)) }
+    val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG) }
+    val shadowPaint = remember(u) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; maskFilter = android.graphics.BlurMaskFilter(10f * u, android.graphics.BlurMaskFilter.Blur.NORMAL) }
+    }
+    Canvas(Modifier.requiredSize(PASS_W.du, STUB_H.du)) {
+        frameTick.hashCode()
+        val w = bmp.width.toFloat(); val hTot = bmp.height.toFloat(); val m = FIBRE_MARGIN_DU * u
+        val front = tear * w * 1.04f
+        val tearing = tear > 0f && !released
+        // perspective for the flutter
+        val camD = hTot * 7f
+        val cr = cos(Math.toRadians(fall.rot.toDouble())).toFloat(); val sr = sin(Math.toRadians(fall.rot.toDouble())).toFloat()
+        val cf = cos(fall.flip); val sf = sin(fall.flip)
+        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        var k = 0
+        for (j in 0..rows) for (i in 0..cols) {
+            val x = w * i / cols; val y = hTot * j / rows
+            var px = x; var py = y - m; var shade = 1f
+            if (tearing) {
+                val s = ((front - x) / (w * 0.55f)).coerceIn(0f, 1f)
+                if (s > 0f) {
+                    val v = (y - m).coerceAtLeast(0f) / (hTot - m)
+                    // separation + hinge about the tear front
+                    val theta = Math.toRadians((10.0 * tear * s)).toFloat()
+                    val dx = x - front; val dy = py + s * s * (5f + 14f * tear) * u
+                    px = front + dx * cos(theta) + dy * sin(theta)
+                    py = dy * cos(theta) - dx * sin(theta)
+                    // curl of the torn edge: rolls towards the viewer, foreshortened, darker underside
+                    val curl = s * kotlin.math.exp(-v * 3.4f)
+                    val phi = curl * 1.9f
+                    val rr = 9f * u
+                    py += -rr * sin(phi) * 0.9f + rr * (1 - cos(phi)) * 0.4f
+                    px += curl * 2.5f * u
+                    shade = 1f - 0.42f * (1 - cos(phi)) - 0.08f * s
+                    if (phi in 1.0f..1.8f) shade += 0.12f
+                }
+            } else if (released) {
+                // rigid fall about the stub centre, flutter = rotation about the long (x) axis
+                val lx = x - w / 2; val ly = (y - m) - (hTot - m) / 2
+                val ry = ly * cf; val rz = ly * sf
+                val pz = camD / (camD - rz)
+                val qx = lx * pz; val qy = ry * pz
+                px = w / 2 + fall.x + qx * cr - qy * sr
+                py = (hTot - m) / 2 + fall.y + qx * sr + qy * cr
+                shade = if (cf >= 0f) 0.62f + 0.38f * cf else 0.35f + 0.2f * (-cf)
+            }
+            verts[k * 2] = px; verts[k * 2 + 1] = py
+            if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py
+            val g = (shade.coerceIn(0f, 1f) * 255).toInt()
+            colors[k] = android.graphics.Color.argb(255, g, g, g)
+            k++
+        }
+        drawIntoCanvas { cv ->
+            val nc = cv.nativeCanvas
+            // shadow: grows and softens as the sheet separates / drops
+            val lift = if (released) (fall.y / (size.height * 9f)).coerceIn(0f, 1f) else tear * 0.25f
+            shadowPaint.alpha = (110 * (1f - lift * 0.8f)).toInt()
+            val so = (6f + 30f * lift) * u
+            nc.save(); nc.translate(so * 0.5f, so)
+            nc.drawRoundRect(minX + 4 * u, minY + 6 * u, maxX - 4 * u, maxY, 10f * u, 10f * u, shadowPaint)
+            nc.restore()
+            nc.drawBitmapMesh(bmp, cols, rows, verts, 0, colors, 0, paint)
+        }
+    }
+}
+
+
+/** Paper hairs on the pass body where the stub has torn away (left of the tear front). */
+@Composable
+private fun TornEdgeFibres(tear: Float, modifier: Modifier) {
+    val ds = LocalDesignScale.current
+    val fibres = remember { val r = kotlin.random.Random(41); List(220) { floatArrayOf(r.nextFloat(), r.nextFloat(), r.nextFloat(), r.nextFloat()) } }
+    Canvas(modifier.requiredSize(PASS_W.du, 6.du)) {
+        val u = ds * density
+        val front = tear * size.width * 1.04f
+        for (f in fibres) {
+            val x = f[0] * size.width
+            if (x > front) continue
+            val len = (0.5f + f[1] * f[1] * 3.6f) * u
+            val ang = 1.5708f + (f[2] - 0.5f) * 1.5f
+            drawLine(Color(0xFFCFCFD3).copy(alpha = 0.25f + 0.4f * f[3]), Offset(x, 0.6f * u), Offset(x + cos(ang) * len, 0.6f * u + sin(ang) * len), (0.25f + 0.35f * f[3]) * density)
+        }
+    }
+}

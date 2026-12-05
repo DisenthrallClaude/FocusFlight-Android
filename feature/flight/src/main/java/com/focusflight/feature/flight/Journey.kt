@@ -50,6 +50,11 @@ import com.focusflight.core.data.FlightSession
 import com.focusflight.core.data.FlightStatus
 import com.focusflight.core.data.Geo
 import com.focusflight.core.designsystem.rememberHaptics
+import com.focusflight.core.designsystem.FFSound
+import com.focusflight.feature.flight.city.CityFrame
+import com.focusflight.feature.flight.city.CityMeta
+import com.focusflight.feature.flight.city.CityStage
+import com.focusflight.feature.flight.city.V3
 import com.focusflight.feature.flight.map.Cam
 import com.focusflight.feature.flight.map.FlightMap
 import com.focusflight.feature.flight.map.MapLook
@@ -128,14 +133,20 @@ fun FlightJourneyScreen(
     val f: ActiveFlight = activeState ?: last.value ?: run { LaunchedEffect(Unit) { onExit() }; return }
     val b = f.booking
 
+    val graph = com.focusflight.core.data.LocalAppGraph.current
+    val prefs by graph.prefs.prefs.collectAsState(initial = com.focusflight.core.data.Preferences())
+    val reduceMotion = com.focusflight.core.designsystem.LocalReduceMotion.current
+    val city = remember(b.scene) { CityMeta.load(ctx, b.scene) ?: CityMeta.load(ctx, "harbor") }
     val controller = rememberMapController()
     val clock = remember { Animatable(freezeAt ?: if (intro) 0f else Take.END) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var mode by remember { mutableStateOf(ViewMode.Follow) }
     var look by remember { mutableStateOf(MapLook.Graphite) }
+    LaunchedEffect(prefs.flightMapLook) { MapLook.entries.firstOrNull { it.name == prefs.flightMapLook }?.let { look = it } }
     var fullscreen by remember { mutableStateOf(false) }
     var porthole by remember { mutableStateOf(false) }
-    var portholeCity by remember { mutableStateOf(true) }
+    var portholeView by remember { mutableStateOf(com.focusflight.core.data.PortholeView.Clouds) }
+    LaunchedEffect(prefs.portholeView) { portholeView = prefs.portholeView }
     var dnd by remember { mutableStateOf(Dnd.isOn(ctx)) }
     var weather by remember { mutableStateOf<Weather?>(null) }
     var destWeather by remember { mutableStateOf<Weather?>(null) }
@@ -190,6 +201,16 @@ fun FlightJourneyScreen(
     // Do Not Disturb may change in Settings while we are away
     LaunchedEffect(Unit) { while (true) { delay(1500); dnd = Dnd.isOn(ctx) } }
 
+    // ---- Settings: keep the screen on in flight, cabin ambience ----
+    DisposableEffect(prefs.settings.keepScreenOn) {
+        view.keepScreenOn = prefs.settings.keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+    DisposableEffect(prefs.settings.ambience) {
+        if (prefs.settings.ambience) FFSound.startAmbience() else FFSound.stopAmbience()
+        onDispose { FFSound.stopAmbience() }
+    }
+
     // ---- fullscreen: hide system bars ----
     DisposableEffect(fullscreen) {
         val w = (ctx as? Activity)?.window
@@ -214,7 +235,7 @@ fun FlightJourneyScreen(
             landK.snapTo(0f)
             landK.animateTo(1f, tween(4200, easing = LinearEasing))
             ending = Ending.Landed
-            haptics.pop()
+            haptics.pop(); FFSound.chime()
             if (demo) { delay(3800); onExit() }
         }
     }
@@ -229,33 +250,18 @@ fun FlightJourneyScreen(
 
         // ---------- camera keyframes ----------
         fun followCam(p: Pair<Double, Double>, crs: Double, m: ViewMode): Cam {
-            val z = 12.6
-            val bearing = if (m == ViewMode.North) 0.0 else (crs + 40.0) % 360
+            val tb = System.currentTimeMillis() / 1000.0
+            val breathe = if (reduceMotion || freezeAt != null) 0.0 else 1.0
+            val z = 12.6 + 0.12 * sin(tb * 2 * PI / 9.0) * breathe
+            val bearing = (if (m == ViewMode.North) 0.0 else (crs + 40.0) % 360) + 1.6 * sin(tb * 2 * PI / 13.0) * breathe
             val offKm = (0.5 - 0.44) * hDp * mpd(p.first, z) / 1000.0
             val c = Geo.destination(p.first, p.second, bearing + 180.0, offKm)
             return Cam(c.first, c.second, z, 0.0, bearing)
         }
-        val k0 = remember(b) {
-            val z = 15.6
-            val off = (0.5 - 0.27) * hDp * mpd(b.from.lat, z) / 1000.0
-            val c = Geo.destination(b.from.lat, b.from.lon, routeCourse + 180, off)
-            Cam(c.first, c.second, z, 0.0, routeCourse)
-        }
-        val k1 = remember(b) {
-            val c = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, (1.2 / km).coerceAtMost(0.05))
-            Cam(c.first, c.second, 14.1, 56.0, (routeCourse - 28 + 360) % 360)
-        }
-        val k2 = remember(b, wPx) {
-            val wDp = wPx / dens
-            val c = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, 0.56)
-            val z = (ln(78_271.517 * cos(Math.toRadians(c.first)) * 0.62 * wDp / (km * 1000.0)) / ln(2.0) - 0.25).coerceIn(3.0, 13.0)
-            Cam(c.first, c.second, z, 46.0, (routeCourse - 139 + 360) % 360)
-        }
-        fun introCam(tt: Float): Cam = when {
-            tt <= Take.PASS_END -> k0
-            tt <= Take.CLIMB_END -> lerpCam(k0, k1, easeInOut((tt - Take.PASS_END) / (Take.CLIMB_END - Take.PASS_END)))
-            tt <= Take.ROUTE_END -> lerpCam(k1, k2, easeInOut((tt - Take.CLIMB_END) / (Take.ROUTE_END - Take.CLIMB_END)))
-            else -> lerpCam(k2, followCam(pos, course, ViewMode.Follow), easeInOut((tt - Take.ROUTE_END) / (Take.END - Take.ROUTE_END)))
+        // P9/P10 play over the stylised city; the real map waits underneath at the P11 follow camera
+        fun introCam(tt: Float): Cam = followCam(pos, course, ViewMode.Follow).let { c ->
+            val k = 1f - easeInOut((tt - Take.ROUTE_END) / (Take.END - Take.ROUTE_END))
+            c.copy(zoom = c.zoom + 1.1 * k, tilt = 0.0)
         }
         fun landCam(k: Float): Cam {
             val from = landFrom ?: followCam(pos, course, mode)
@@ -316,17 +322,25 @@ fun FlightJourneyScreen(
         // ---------- map ----------
         val style = remember(look) { MapStyles.json(look, buildings3d = true, labels = true) }
         LaunchedEffect(style, controller.ready) { if (controller.ready && controller.styleJson != style) controller.setStyle(style) }
-        FlightMap(controller, style, k0, gestures = false, attributionBottomDp = 112)
+        FlightMap(controller, style, remember(b) { followCam(pos, course, ViewMode.Follow) }, gestures = false, attributionBottomDp = 112)
+        DayNightGrade(now, Modifier.fillMaxSize())
+
+        // ---------- P10 city (Filament real time, Cycles plate fallback) ----------
+        val cityA = ss(Take.PASS_END + 0.2, Take.PASS_END + 1.4, t) * (1f - ss(Take.ROUTE_END + 0.9, Take.END - 0.45, t))
+        val push = 1.2f - 0.2f * easeInOut((t - Take.PASS_END) / 2.2f) + 0.075f * easeInOut((t - Take.CLIMB_END) / (Take.ROUTE_END + 1.5f - Take.CLIMB_END))
+        val drift = Offset(-0.012f * easeInOut((t - Take.PASS_END) / (Take.END - Take.PASS_END)), 0.006f * easeInOut((t - Take.PASS_END) / (Take.END - Take.PASS_END)))
+        val frame = remember(city, wPx, hPx) { city?.let { CityFrame(it, wPx, hPx) } }
+        if (city != null && inIntro && cityA > 0.005f) CityStage(city, push = { push }, drift = { drift }, alpha = { cityA })
 
         // ---------- plane geometry (screen space) ----------
         val tick = controller.cameraTick
         fun arcPoint(u: Float, lift: Float): Offset? {
-            val g = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, u.toDouble())
-            val p = controller.project(g.first, g.second) ?: return null
-            return Offset(p.x, p.y - sin(PI * u).toFloat() * lift)
+            val c = city ?: return null; val fr = frame ?: return null
+            val p = c.routeAt(u)
+            return fr.toScreen(if (lift > 0f) p else V3(p.x, p.y, 0.0), push, drift)
         }
-        val liftPx = hPx * 0.2f * ss(3.6f, 6.4f, t) * (1f - ss(Take.ROUTE_END, Take.END - 0.6f, t))
-        val uIntro = 0.42f * easeInOut((t - Take.PASS_END) / (Take.ROUTE_END - Take.PASS_END))
+        val liftPx = 1f
+        val uIntro = lerpF(0.05f, 0.43f, easeInOut((t - Take.PASS_END) / (Take.ROUTE_END - Take.PASS_END)))
         tick.hashCode()
         val planeGround = controller.project(pos.first, pos.second)
         val arcNow = arcPoint(uIntro, liftPx)
@@ -358,11 +372,11 @@ fun FlightJourneyScreen(
                 val a = arcNow ?: anchorP9
                 planePos = Offset(lerpF(anchorP9.x, a.x, e), lerpF(anchorP9.y, a.y, e))
                 planeHeading = lerpAngle(0.0, tangent.toDouble(), e.toDouble()).toFloat()
-                planeSpan = lerpF(0.78f, 0.22f, e); planeElev = lerpF(90f, 68f, e)
+                planeSpan = lerpF(0.78f, 0.17f, e); planeElev = lerpF(90f, 64f, e)
             }
             t <= Take.ROUTE_END -> {
                 planePos = arcNow ?: anchorP9; planeHeading = tangent
-                planeSpan = lerpF(0.22f, 0.15f, (t - Take.CLIMB_END) / (Take.ROUTE_END - Take.CLIMB_END)); planeElev = 64f
+                planeSpan = lerpF(0.17f, 0.145f, (t - Take.CLIMB_END) / (Take.ROUTE_END - Take.CLIMB_END)); planeElev = 62f
             }
             t < Take.END -> {
                 val e = easeInOut((t - Take.ROUTE_END) / (Take.END - Take.ROUTE_END))
@@ -385,6 +399,7 @@ fun FlightJourneyScreen(
 
         // ---------- contrails + airliner ----------
         val trails = if (ending == Ending.None) ss(Take.END - 1.2f, Take.END, t) else 1f - ss(0f, 0.5f, landK.value)
+        if (!inIntro && ending == Ending.None) CloudPass(now, below = true, modifier = Modifier.fillMaxSize(), reduceMotion = reduceMotion)
         if (trails > 0.01f) Contrails(planePos, planeHeading, planeSpan * wPx, trails, now)
         val boxPx = wPx
         Box(
@@ -392,11 +407,13 @@ fun FlightJourneyScreen(
                 .size((boxPx / dens).dp),
         ) {
             AirlinerView(
-                pose = { AirlinerPose(heading = planeHeading, elevation = planeElev, spanFrac = planeSpan) },
+                pose = { AirlinerPose(heading = planeHeading, elevation = planeElev, spanFrac = planeSpan, bank = if (inIntro || reduceMotion) 0f else 2.2f * sin(now / 7000.0 * 2 * PI).toFloat()) },
                 shadowAlpha = { 1f - ss(Take.PASS_END, Take.PASS_END + 1.2f, clock.value) + if (ending != Ending.None) ss(0.6f, 1f, landK.value) else 0f },
             )
             if (!inIntro || t > Take.CLIMB_END) NavLights(planeHeading, planeSpan, now)
         }
+
+        if (!inIntro && ending == Ending.None) CloudPass(now, below = false, modifier = Modifier.fillMaxSize(), reduceMotion = reduceMotion)
 
         // ---------- P9 boarding layer (covers the map while it loads) ----------
         val passA = 1f - ss(Take.PASS_END - 0.2f, Take.PASS_END + 1.1f, t)
@@ -409,7 +426,7 @@ fun FlightJourneyScreen(
         }
 
         // ---------- P10 chrome ----------
-        if (p10 > 0.01f) TakeoffChrome(b, p10, destTag = controller.project(b.to.lat, b.to.lon), onLocate = { scope.launch { clock.snapTo(Take.END) } })
+        if (p10 > 0.01f) TakeoffChrome(b, p10, destTag = city?.let { frame?.toScreen(it.airport, push, drift) }, onLocate = { scope.launch { clock.snapTo(Take.END) } })
 
         // ---------- P11 chrome ----------
         val chromeA = ss(Take.END - 1.3f, Take.END, t) * (if (fullscreen) 0f else 1f) * (if (ending == Ending.None) 1f else 1f - ss(0f, 0.25f, landK.value))
@@ -422,14 +439,22 @@ fun FlightJourneyScreen(
                 onWindow = { porthole = !porthole },
                 onRoute = { mode = if (mode == ViewMode.Overview) ViewMode.Follow else ViewMode.Overview },
                 onCompass = { mode = when (mode) { ViewMode.Follow -> ViewMode.North; else -> ViewMode.Follow }; toast = if (mode == ViewMode.Follow) "Following the aircraft" else "North up" },
-                onMapStyle = { look = MapLook.entries[(look.ordinal + 1) % MapLook.entries.size]; toast = "Map · ${look.label}" },
+                onMapStyle = {
+                    val next = MapLook.entries[(look.ordinal + 1) % MapLook.entries.size]
+                    look = next; toast = "Map · ${next.label}"
+                    scope.launch { graph.prefs.update { it.copy(flightMapLook = next.name) } }
+                },
                 onFullscreen = { fullscreen = true },
                 onWeather = { destWeather?.let { toast = "${b.to.city} · ${it.tempC.toInt()}° ${it.label}" } },
             )
             if (mode == ViewMode.Overview) RouteOverviewCard(f, now, destWeather, chromeA, freezeProgress)
         }
         if (porthole && !fullscreen && !inIntro && ending == Ending.None) {
-            Porthole(city = portholeCity, lat = pos.first, lon = pos.second, course = course, now = now, onToggle = { portholeCity = !portholeCity }, alpha = chromeA)
+            Porthole(view = portholeView, scene = city?.name ?: "harbor", course = course, now = now, weather = weather, alpha = chromeA, onToggle = {
+                val next = com.focusflight.core.data.PortholeView.entries[(portholeView.ordinal + 1) % com.focusflight.core.data.PortholeView.entries.size]
+                portholeView = next; haptics.select()
+                scope.launch { graph.prefs.update { it.copy(portholeView = next) } }
+            })
         }
         if (fullscreen) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { fullscreen = false })
 

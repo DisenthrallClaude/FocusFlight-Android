@@ -62,10 +62,10 @@ def building_mat(name, wall, roof, rough, metal, floor_amp):
     return m
 
 M = {}
-M['land'], _ = principled('land', (0.075, 0.075, 0.08), 0.9)
-M['block'], _ = principled('block', (0.20, 0.20, 0.21), 0.85)
+M['land'], _ = principled('land', (0.05, 0.05, 0.053), 0.92)
+M['block'], _ = principled('block', (0.13, 0.13, 0.135), 0.88)
 M['park'], _ = principled('park', (0.06, 0.06, 0.062), 0.95)
-M['bldg'] = building_mat('bldg', (0.56, 0.56, 0.58), (0.72, 0.72, 0.74), 0.7, 0.0, 0.22)
+M['bldg'] = building_mat('bldg', (0.5, 0.5, 0.52), (0.76, 0.76, 0.78), 0.68, 0.0, 0.22)
 M['glass'] = building_mat('glass', (0.30, 0.31, 0.34), (0.55, 0.55, 0.57), 0.3, 0.55, 0.35)
 M['runway'], _ = principled('runway', (0.055, 0.055, 0.06), 0.9)
 M['taxi'], _ = principled('taxi', (0.10, 0.10, 0.105), 0.88)
@@ -76,15 +76,15 @@ M['cont'] = building_mat('cont', (0.42, 0.42, 0.44), (0.5, 0.5, 0.52), 0.6, 0.2,
 M['bridge'], _ = principled('bridge', (0.62, 0.62, 0.64), 0.5, 0.3)
 
 # water: near-black glossy sea with two octaves of ripples
-wm, wb = principled('water', (0.010, 0.011, 0.013), 0.16)
+wm, wb = principled('water', (0.02, 0.022, 0.026), 0.3)
 N = wm.node_tree.nodes
 tc = N.new('ShaderNodeTexCoord')
-n1 = N.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 1 / 160.0; n1.inputs['Detail'].default_value = 6
+n1 = N.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 1 / 120.0; n1.inputs['Detail'].default_value = 6
 n2 = N.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 1 / 9.0; n2.inputs['Detail'].default_value = 3
 link(wm, tc.outputs['Object'], n1.inputs['Vector']); link(wm, tc.outputs['Object'], n2.inputs['Vector'])
 add = N.new('ShaderNodeMath'); add.operation = 'ADD'; link(wm, n1.outputs['Fac'], add.inputs[0])
 m2 = N.new('ShaderNodeMath'); m2.operation = 'MULTIPLY'; m2.inputs[1].default_value = 0.35; link(wm, n2.outputs['Fac'], m2.inputs[0]); link(wm, m2.outputs[0], add.inputs[1])
-bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.35; bump.inputs['Distance'].default_value = 3.0
+bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.5; bump.inputs['Distance'].default_value = 3.0
 link(wm, add.outputs[0], bump.inputs['Height']); link(wm, bump.outputs['Normal'], wb.inputs['Normal'])
 M['water'] = wm
 
@@ -289,7 +289,7 @@ bpy.ops.mesh.primitive_plane_add(size=120000, location=(0, 0, 0))
 sea = bpy.context.active_object; sea.data.materials.append(M['water'])
 
 # clouds
-for x, y, z, sx, sy, sz, r in D.get('clouds', []):
+for x, y, z, sx, sy, sz, r in (D.get('clouds', []) if os.environ.get('FF_CLOUDS') else []):
     bpy.ops.mesh.primitive_cube_add(size=2, location=(x, y, z))
     cl = bpy.context.active_object; cl.scale = (sx, sy, sz); cl.rotation_euler = (0, 0, math.radians(r))
     cl.data.materials.append(M['cloud'])
@@ -299,9 +299,9 @@ for x, y, z, sx, sy, sz, r in D.get('clouds', []):
 cam = D['cam']
 f = Vector(cam['fwd']).normalized(); rgt = f.cross(Vector((0, 0, 1))).normalized(); up = rgt.cross(f)
 yaw = math.degrees(math.atan2(f.x, f.y))
-sun_az = math.radians(yaw - 70); sun_el = math.radians(21)
+sun_az = math.radians(yaw - 35); sun_el = math.radians(24)
 to_sun = Vector((math.sin(sun_az) * math.cos(sun_el), math.cos(sun_az) * math.cos(sun_el), math.sin(sun_el)))
-sd = bpy.data.lights.new('sun', 'SUN'); sd.energy = 4.2; sd.angle = math.radians(3.5); sd.color = (1.0, 0.985, 0.965)
+sd = bpy.data.lights.new('sun', 'SUN'); sd.energy = 4.6; sd.angle = math.radians(2.5); sd.color = (1.0, 0.985, 0.965)
 so = bpy.data.objects.new('sun', sd); scn.collection.objects.link(so)
 so.rotation_euler = to_sun.to_track_quat('Z', 'Y').to_euler()
 world = bpy.data.worlds.new('w'); scn.world = world; world.use_nodes = True
@@ -311,7 +311,7 @@ wtc = WN.new('ShaderNodeTexCoord'); wsep = WN.new('ShaderNodeSeparateXYZ')
 world.node_tree.links.new(wtc.outputs['Generated'], wsep.inputs[0])
 wmr = WN.new('ShaderNodeMapRange'); wmr.inputs['From Min'].default_value = 0.0; wmr.inputs['From Max'].default_value = 0.6
 world.node_tree.links.new(wsep.outputs['Z'], wmr.inputs['Value'])
-wmix = WN.new('ShaderNodeMixRGB'); wmix.inputs['Color1'].default_value = (0.32, 0.34, 0.37, 1); wmix.inputs['Color2'].default_value = (0.025, 0.028, 0.035, 1)
+wmix = WN.new('ShaderNodeMixRGB'); wmix.inputs['Color1'].default_value = (0.2, 0.21, 0.23, 1); wmix.inputs['Color2'].default_value = (0.05, 0.055, 0.065, 1)
 world.node_tree.links.new(wmr.outputs['Result'], wmix.inputs['Fac']); world.node_tree.links.new(wmix.outputs['Color'], bg.inputs['Color'])
 
 def make_camera(name, pos, fwd, fov_v, focus, aperture_k):
@@ -328,7 +328,7 @@ def make_camera(name, pos, fwd, fov_v, focus, aperture_k):
     co.matrix_world = mtx
     return co
 
-main_cam = make_camera('cam', cam['pos'], cam['fwd'], cam['fov_v'], cam['focus'], 0.0017)
+main_cam = make_camera('cam', cam['pos'], cam['fwd'], cam['fov_v'], cam['focus'], 0.0024)
 
 # ------------------------------------------------------------------ render
 
@@ -346,7 +346,7 @@ for vt, look in (('AgX', 'AgX - Medium High Contrast'), ('AgX', 'Medium High Con
     try:
         vs.view_transform = vt; vs.look = look; break
     except Exception as e: print('look', vt, look, e)
-vs.exposure = 0.15
+vs.exposure = 0.0
 scn.render.image_settings.file_format = 'PNG'; scn.render.image_settings.color_mode = 'RGB'
 
 def render(camobj, w, h, path, samples):

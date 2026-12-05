@@ -82,6 +82,7 @@ import com.focusflight.core.designsystem.dsp
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.glass
 import com.focusflight.core.designsystem.rememberAsset
+import com.focusflight.core.designsystem.drawBrushedTitanium
 import com.focusflight.feature.flight.map.Cam
 import com.focusflight.feature.flight.map.FlightMap
 import com.focusflight.feature.flight.map.MapLook
@@ -103,6 +104,7 @@ import kotlin.math.sqrt
 @Composable
 internal fun BoxScope.PassStage(b: Booking, t: Float, alpha: Float, cardAlpha: Float) {
     val ds = LocalDesignScale.current
+    val tilt by com.focusflight.core.designsystem.rememberTilt()
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.radialGradient(listOf(Color(0xFF1E1E20), Color(0xFF121213), Color(0xFF09090A)), Offset(size.width / 2, size.height * 0.3f), size.height * 0.85f))
@@ -132,12 +134,12 @@ internal fun BoxScope.PassStage(b: Booking, t: Float, alpha: Float, cardAlpha: F
         Box(
             Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset(137.du), start = 21.du, end = 21.du).fillMaxWidth().height(163.du)
                 .graphicsLayer { this.alpha = cardAlpha * (1f - rise); translationY = rise * 60f * density * ds + (1f - cardAlpha) * 40f * density }
-        ) { PassCard(b, Modifier.fillMaxSize(), shimmer = t) }
+        ) { PassCard(b, Modifier.fillMaxSize(), shimmer = t, tilt = tilt) }
     }
 }
 
 @Composable
-internal fun PassCard(b: Booking, modifier: Modifier, shimmer: Float = 0f) {
+internal fun PassCard(b: Booking, modifier: Modifier, shimmer: Float = 0f, tilt: Offset = Offset.Zero) {
     val ds = LocalDesignScale.current
     Box(modifier.drawBehind {
         val u = ds * density
@@ -153,6 +155,7 @@ internal fun PassCard(b: Booking, modifier: Modifier, shimmer: Float = 0f) {
         val shape = Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, path, notches)
         drawPath(shape, Color.Black.copy(alpha = 0.55f), style = Stroke(10f * density))
         drawPath(shape, Brush.verticalGradient(listOf(Color(0xFF232325), Color(0xFF1A1A1C))))
+        androidx.compose.ui.graphics.drawscope.clipPath(shape) { drawBrushedTitanium(tilt, u, 0.8f) }
         drawPath(shape, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f))), style = Stroke(1f * density))
         // slow sheen
         val sx = (shimmer / 3.4f).coerceIn(0f, 1f) * (size.width * 1.6f) - size.width * 0.3f
@@ -278,6 +281,15 @@ internal fun CloudLayer(t: Float, intro: Boolean, modifier: Modifier) {
             cloud(w * (0.85f + c * 0.5f), h * (0.6f - c * 0.15f), w * (0.8f + c * 2.0f), a * 0.9f, flip = true)
             cloud(w * 0.5f, h * (0.3f - c * 0.2f), w * (0.6f + c * 2.8f), a * 0.6f)
         }
+        // P10 -> P11: the aircraft climbs through a deck of cloud that hides the hand-over to the live map
+        val c2 = ((t - (Take.ROUTE_END + 0.15f)) / 2.4f)
+        if (c2 in 0f..1f) {
+            val a = sin(c2 * PI).toFloat()
+            cloud(w * (0.15f + c2 * 0.2f), h * (0.55f - c2 * 0.3f), w * (1.3f + c2 * 2.6f), a * 0.95f)
+            cloud(w * (0.9f - c2 * 0.25f), h * (0.38f + c2 * 0.2f), w * (1.2f + c2 * 2.4f), a * 0.9f, flip = true)
+            cloud(w * 0.5f, h * (0.75f - c2 * 0.5f), w * (1.0f + c2 * 3.0f), a * 0.8f)
+            cloud(w * (0.45f + c2 * 0.1f), h * 0.45f, w * (0.8f + c2 * 3.4f), a * 0.7f, flip = true)
+        }
         // P10 wisps
         val v = ss(5.2f, 6.4f, t) * (1f - ss(Take.ROUTE_END + 0.6f, Take.END - 0.2f, t))
         if (v > 0.01f) {
@@ -292,51 +304,6 @@ internal fun CloudLayer(t: Float, intro: Boolean, modifier: Modifier) {
 
 
 // =====================================================================================  P11
-
-/** Two engine contrails streaming behind the aircraft (screen space). */
-@Composable
-internal fun Contrails(pos: Offset, heading: Float, spanPx: Float, alpha: Float, now: Long) {
-    Canvas(Modifier.fillMaxSize()) {
-        val hr = Math.toRadians(heading.toDouble())
-        val fwd = Offset(sin(hr).toFloat(), -cos(hr).toFloat())
-        val right = Offset(cos(hr).toFloat(), sin(hr).toFloat())
-        val len = max(size.width, size.height) * 1.1f
-        val flicker = 0.92f + 0.08f * sin(now / 260.0).toFloat()
-        for (side in listOf(-1f, 1f)) {
-            val start = pos + right * (side * spanPx * 0.17f) - fwd * (spanPx * 0.16f)
-            val end = start - fwd * len
-            val w0 = spanPx * 0.012f; val w1 = spanPx * 0.085f
-            val p = Path().apply {
-                moveTo((start + right * w0).x, (start + right * w0).y)
-                lineTo((end + right * w1).x, (end + right * w1).y)
-                lineTo((end - right * w1).x, (end - right * w1).y)
-                lineTo((start - right * w0).x, (start - right * w0).y)
-                close()
-            }
-            drawPath(p, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.62f * alpha * flicker), Color.White.copy(alpha = 0.28f * alpha), Color.Transparent), start, start - fwd * len * 0.9f))
-        }
-    }
-}
-
-/** Red (port) / green (starboard) navigation lights and a white strobe, in the airliner's box. */
-@Composable
-internal fun NavLights(heading: Float, span: Float, now: Long) {
-    Canvas(Modifier.fillMaxSize()) {
-        val c = Offset(size.width / 2, size.height / 2)
-        val hr = Math.toRadians(heading.toDouble())
-        val fwd = Offset(sin(hr).toFloat(), -cos(hr).toFloat())
-        val right = Offset(cos(hr).toFloat(), sin(hr).toFloat())
-        val half = size.width * span * 0.49f
-        val back = size.width * span * 0.06f
-        val l = c - right * half - fwd * back
-        val r = c + right * half - fwd * back
-        val strobe = (now % 1400) < 70
-        val glow = size.width * span * 0.03f
-        drawCircle(Brush.radialGradient(listOf(Color(0xFFFF4A4A), Color.Transparent), l, glow * 2.2f), glow * 2.2f, l)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF5CFF8A), Color.Transparent), r, glow * 2.2f), glow * 2.2f, r)
-        if (strobe) { drawCircle(Color.White.copy(alpha = 0.9f), glow * 1.4f, l); drawCircle(Color.White.copy(alpha = 0.9f), glow * 1.4f, r) }
-    }
-}
 
 /** Rounded-square map control (P11). */
 @Composable
@@ -463,64 +430,6 @@ internal fun BoxScope.RouteOverviewCard(f: ActiveFlight, now: Long, destWeather:
                 (destWeather?.let { "\n${b.to.city}: ${it.tempC.toInt()}° ${it.label}, wind ${it.windKmh.toInt()} km/h" } ?: ""),
             style = FFType.label(10.dsp), color = FFColors.Silver100,
         )
-    }
-}
-
-/**
- * Cabin window (舷窗): a bezelled porthole showing either a live pitched 3D city view of what is
- * below the aircraft right now, or a drifting sea of clouds. Tap to switch.
- */
-@Composable
-internal fun BoxScope.Porthole(city: Boolean, lat: Double, lon: Double, course: Double, now: Long, onToggle: () -> Unit, alpha: Float) {
-    val shape = RoundedCornerShape(60.du)
-    Box(
-        Modifier.padding(top = topInset(232.du), start = 14.du).size(112.du, 156.du)
-            .graphicsLayer { this.alpha = alpha; shadowElevation = 24f; this.shape = shape; clip = false }
-            .background(Brush.linearGradient(listOf(Color(0xFFEDEDF0), Color(0xFF8C8C91), Color(0xFFD6D6DA))), shape)
-            .padding(7.du)
-            .clip(RoundedCornerShape(54.du))
-            .background(Color(0xFF0C0C0D))
-            .clickable(remember { MutableInteractionSource() }, null) { onToggle() },
-    ) {
-        if (city) {
-            val c = rememberMapController()
-            val style = remember { MapStyles.json(MapLook.Silver, buildings3d = true, labels = false, hillshade = true) }
-            FlightMap(c, style, Cam(lat, lon, 15.0, 60.0, course), gestures = false)
-            androidx.compose.runtime.SideEffect { c.move(Cam(lat, lon, 15.0, 60.0, course)) }
-        } else {
-            CloudSea(now)
-        }
-        // glass glare + inner shadow
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.Transparent), Offset.Zero, Offset(size.width, size.height)))
-            drawRoundRect(Color.Black.copy(alpha = 0.55f), cornerRadius = CornerRadius(size.width / 2), style = Stroke(6f * density))
-        }
-        Text(if (city) "CITY" else "CLOUDS", style = FFType.label(7.dsp, FontWeight.Bold).copy(letterSpacing = 0.2.em), color = Color.White.copy(alpha = 0.75f),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.du))
-    }
-}
-
-@Composable
-private fun CloudSea(now: Long) {
-    val img = rememberAsset("img/clouds.png")
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    val night = hour < 6 || hour >= 19
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(if (night) listOf(Color(0xFF06070A), Color(0xFF1A1C22), Color(0xFF2B2D33)) else listOf(Color(0xFF7D838C), Color(0xFFB9BDC3), Color(0xFFE9EAEC))))
-        val i = img ?: return@Canvas
-        val tsec = (now % 600_000L) / 1000f
-        for (layer in 0..2) {
-            val speed = 0.018f + layer * 0.02f
-            val y = size.height * (0.45f + layer * 0.17f)
-            val sw = size.width * (1.6f + layer * 0.6f)
-            val sh = sw * 0.45f
-            val off = ((tsec * speed) % 1f) * sw
-            for (k in -1..1) {
-                val x = -off + k * sw
-                drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset(x.toInt(), (y - sh / 2).toInt()), IntSize(sw.toInt(), sh.toInt()),
-                    alpha = if (night) 0.35f else 0.9f - layer * 0.15f, filterQuality = FilterQuality.Medium)
-            }
-        }
     }
 }
 
