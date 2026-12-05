@@ -51,18 +51,18 @@ while [ $(( $(date +%s) - START )) -lt 150 ]; do
   T=$(( $(date +%s) - START ))
   timeout 10 adb exec-out screencap -p > shots/flow/f_$(printf %03d $i)_t${T}s.png
   i=$((i+1))
-  [ $((i % 12)) -eq 0 ] && dismiss_anr
+  [ $((i % 12)) -eq 0 ] && { dismiss_anr; timeout 20 adb logcat -d -t 4000 > shots/logcat_partial.txt; }
   sleep 0.4
 done
 wait $REC
-adb pull /sdcard/flow.mp4 shots/flow.mp4 || true
+timeout 60 adb pull /sdcard/flow.mp4 shots/flow.mp4 || true
 
 # P4: lower half of Archive (demo ends on the Archive tab)
 adb shell input swipe 540 1900 540 500 600
 sleep 1.5; adb exec-out screencap -p > shots/p4_archive_lower.png
 adb shell input swipe 540 1900 540 500 600
 sleep 1.5; adb exec-out screencap -p > shots/p4_archive_lower2.png
-adb shell dumpsys notification --noredact > shots/notifications.txt || true
-adb logcat -d > shots/logcat.txt
-adb shell dumpsys gfxinfo $PKG > shots/gfxinfo.txt || true
+timeout 30 adb shell dumpsys notification --noredact > shots/notifications.txt || true
+timeout 60 adb logcat -d > shots/logcat.txt
+timeout 30 adb shell dumpsys gfxinfo $PKG > shots/gfxinfo.txt || true
 exit 0
