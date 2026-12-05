@@ -77,6 +77,7 @@ class SoftwareGlobeRenderer {
      * @param camDist camera distance in sphere radii; 0 = orthographic.
      * @param tex texture to sample; [out] receives ARGB (transparent outside the disc).
      */
+    @Synchronized
     fun render(
         out: IntArray, w: Int, h: Int, cx: Float, cy: Float, radius: Float, camDist: Double,
         viewLat: Float, viewLon: Float, tex: EarthTexture, brightness: Float = 1f,
@@ -88,17 +89,21 @@ class SoftwareGlobeRenderer {
         val lum = tex.lum
         val off = viewLon
         val scale = tw / 360f
+        val outSize = out.size; val lumSize = lum.size
         for (n in 0 until count) {
+            val o = idx[n]
+            if (o >= outSize) continue
             var lon = lonDeg[n] + off + 180f
             lon %= 360f; if (lon < 0) lon += 360f
             val col = min(tw - 1, (lon * scale).toInt())
-            val a = lum[rowBase[n] + col].toInt() and 255
+            val li = rowBase[n] + col
+            val a = if (li < lumSize) lum[li].toInt() and 255 else 0
             val ocean = if (a < 70) 1f else 0f
             var v = (a * shade[n] + spec[n] * ocean * 255f) * brightness
             if (v > 255f) v = 255f
             val c = v.toInt()
             val al = (cover[n] * 255f).toInt()
-            out[idx[n]] = (al shl 24) or (c shl 16) or (c shl 8) or c
+            out[o] = (al shl 24) or (c shl 16) or (c shl 8) or c
         }
     }
 
@@ -192,8 +197,10 @@ fun SoftwareGlobe(
         fun draw(target: Bitmap) {
             val (vLat, vLon) = orient()
             val (cx, cy, r) = framing(lw, lh)
-            renderer.render(pixels, bw, bh, cx * resolution, cy * resolution, r * resolution, camDist(lw, lh), vLat, vLon, t!!, bright())
-            target.setPixels(pixels, 0, bw, 0, 0, bw, bh)
+            synchronized(renderer) {
+                renderer.render(pixels, bw, bh, cx * resolution, cy * resolution, r * resolution, camDist(lw, lh), vLat, vLon, t!!, bright())
+                target.setPixels(pixels, 0, bw, 0, 0, bw, bh)
+            }
         }
         if (t != null && AssetImages.synchronous && front == null) {
             draw(buffers[0]); front = buffers[0].asImageBitmap()

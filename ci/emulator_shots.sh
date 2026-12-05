@@ -6,6 +6,25 @@ set -x
 mkdir -p shots/flow
 PKG=com.focusflight.club
 adb wait-for-device
+adb shell settings put global hide_error_dialogs 1 || true
+dismiss_anr() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  XY=$(python3 - <<'PY'
+import re
+try: s = open("/tmp/ui.xml", encoding="utf-8").read()
+except Exception: s = ""
+if "responding" in s or "keeps stopping" in s:
+    m = re.search(r'text="(Wait|Close app)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', s)
+    if m:
+        a, b, c, d = map(int, m.groups()[1:])
+        print((a + c) // 2, (b + d) // 2)
+PY
+)
+  [ -n "$XY" ] && { echo "dismissing system dialog at $XY"; adb shell input tap $XY; }
+}
+sleep 20
+dismiss_anr
 adb shell wm size; adb shell wm density
 adb install -r apk/app-debug.apk || exit 1
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
@@ -30,6 +49,7 @@ while [ $(( $(date +%s) - START )) -lt 150 ]; do
   T=$(( $(date +%s) - START ))
   adb exec-out screencap -p > shots/flow/f_$(printf %03d $i)_t${T}s.png
   i=$((i+1))
+  [ $((i % 12)) -eq 0 ] && dismiss_anr
   sleep 0.4
 done
 wait $REC

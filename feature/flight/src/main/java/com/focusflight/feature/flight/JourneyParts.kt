@@ -251,13 +251,17 @@ internal fun BoxScope.TakeoffChrome(b: Booking, alpha: Float, destTag: Offset?, 
 /** Soft cloud sprites: a punch-through on the climb, slow drifting wisps over the P10 vista. */
 @Composable
 internal fun CloudLayer(t: Float, intro: Boolean, modifier: Modifier) {
-    val img = rememberAsset("img/clouds.png") ?: return
-    if (!intro) return
+    val wa = rememberAsset("img/cloud_wisp_a.png")
+    val wb = rememberAsset("img/cloud_wisp_b.png")
+    if (!intro || wa == null || wb == null) return
+    var alt = false
     Canvas(modifier) {
         val w = size.width; val h = size.height
         fun cloud(cx: Float, cy: Float, sw: Float, a: Float, flip: Boolean = false) {
             if (a <= 0.01f) return
-            val sh = sw * 0.5f
+            alt = !alt
+            val img = if (alt) wa else wb
+            val sh = sw * img.height / img.width
             val dstW = sw.toInt(); val dstH = sh.toInt()
             if (flip) scale(-1f, 1f, Offset(cx, cy)) { drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset((cx - sw / 2).toInt(), (cy - sh / 2).toInt()), IntSize(dstW, dstH), alpha = a, filterQuality = FilterQuality.Medium) }
             else drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset((cx - sw / 2).toInt(), (cy - sh / 2).toInt()), IntSize(dstW, dstH), alpha = a, filterQuality = FilterQuality.Medium)

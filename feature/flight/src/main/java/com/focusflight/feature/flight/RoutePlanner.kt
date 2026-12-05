@@ -133,7 +133,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
             val ringPx = ringDu * ds * dens
             val metersPerDp = km * 1000.0 / ringPx * dens
             // MapLibre zoom uses dp-scaled tiles: metersPerDp = 156543 cos(lat) / 2^z
-            return (ln(156_543.03 * kotlin.math.cos(Math.toRadians(origin.lat)) / metersPerDp) / ln(2.0)).coerceIn(2.0, 14.0)
+            return (ln(78_271.517 * kotlin.math.cos(Math.toRadians(origin.lat)) / metersPerDp) / ln(2.0)).coerceIn(2.0, 14.0)
         }
         val centerYFrac = 218.5f / 667f
         FlightMap(
@@ -145,7 +145,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
         LaunchedEffect(ringKm, controller.ready) {
             if (!controller.ready) return@LaunchedEffect
             val z = zoomFor(ringKm.toDouble())
-            val mpp = 156_543.03 * kotlin.math.cos(Math.toRadians(origin.lat)) / Math.pow(2.0, z) // m per dp
+            val mpp = 78_271.517 * kotlin.math.cos(Math.toRadians(origin.lat)) / Math.pow(2.0, z) // m per dp
             val offsetDp = (0.5f - centerYFrac) * constraints.maxHeight / dens
             val (clat, clon) = Geo.destination(origin.lat, origin.lon, 180.0, offsetDp * mpp / 1000.0)
             controller.move(Cam(clat, clon, z))

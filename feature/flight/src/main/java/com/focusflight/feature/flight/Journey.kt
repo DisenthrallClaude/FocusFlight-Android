@@ -96,8 +96,8 @@ private fun lerpCam(a: Cam, b: Cam, t: Float): Cam {
     return Cam(lerpD(a.lat, b.lat, k), lerpD(a.lon, b.lon, k), lerpD(a.zoom, b.zoom, k), lerpD(a.tilt, b.tilt, k), (lerpAngle(a.bearing, b.bearing, k) + 360) % 360)
 }
 
-/** Metres per dp at a latitude / zoom (MapLibre dp-scaled tiles). */
-internal fun mpd(lat: Double, zoom: Double) = 156_543.03 * cos(Math.toRadians(lat)) / 2.0.pow(zoom)
+/** Metres per dp at a latitude / zoom (MapLibre: 512 dp world tile at z0). */
+internal fun mpd(lat: Double, zoom: Double) = 78_271.517 * cos(Math.toRadians(lat)) / 2.0.pow(zoom)
 
 /**
  * P9 → P10 → P11 as one uninterrupted shot over one MapLibre map, then the in-flight screen and
@@ -248,7 +248,7 @@ fun FlightJourneyScreen(
         val k2 = remember(b, wPx) {
             val wDp = wPx / dens
             val c = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, 0.56)
-            val z = (ln(156_543.03 * cos(Math.toRadians(c.first)) * 0.62 * wDp / (km * 1000.0)) / ln(2.0) - 0.25).coerceIn(3.0, 13.0)
+            val z = (ln(78_271.517 * cos(Math.toRadians(c.first)) * 0.62 * wDp / (km * 1000.0)) / ln(2.0) - 0.25).coerceIn(3.0, 13.0)
             Cam(c.first, c.second, z, 46.0, (routeCourse - 139 + 360) % 360)
         }
         fun introCam(tt: Float): Cam = when {
