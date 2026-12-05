@@ -96,7 +96,7 @@ class GlobeRenderer(
         if (isSoftwareEmulator()) {
             // SwiftShader's GLSL compiler rejects Filament's post-process shaders (fxaa/blit) and aborts
             // the render thread. On emulators render straight to the swap chain (no tone mapping/MSAA).
-            view.isPostProcessingEnabled = false
+            view.setPostProcessingEnabled(false)
         }
         renderer.clearOptions = renderer.clearOptions.apply {
             clear = true
