@@ -41,6 +41,9 @@ adb exec-out screencap -p > shots/warmup_p1.png
 adb shell am force-stop $PKG
 sleep 1
 adb logcat -c
+# stream logcat to the runner so a frozen / dying emulator still leaves the full trace
+adb logcat -v threadtime > shots/logcat_stream.txt 2>&1 &
+LOGCAT=$!
 adb shell screenrecord --time-limit 175 --bit-rate 6000000 --size 720x1600 /sdcard/flow.mp4 &
 REC=$!
 sleep 1
@@ -51,7 +54,7 @@ while [ $(( $(date +%s) - START )) -lt 150 ]; do
   T=$(( $(date +%s) - START ))
   timeout 10 adb exec-out screencap -p > shots/flow/f_$(printf %03d $i)_t${T}s.png
   i=$((i+1))
-  [ $((i % 12)) -eq 0 ] && { dismiss_anr; timeout 20 adb logcat -d -t 4000 > shots/logcat_partial.txt; }
+  [ $((i % 12)) -eq 0 ] && dismiss_anr
   sleep 0.4
 done
 wait $REC
