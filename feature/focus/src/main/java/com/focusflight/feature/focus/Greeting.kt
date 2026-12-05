@@ -28,3 +28,16 @@ fun rememberGreeting(): String {
     }
     return greetingFor(hour)
 }
+
+/** Current weather at the user's city (Open-Meteo), refreshed every 15 minutes while on screen. */
+@Composable
+fun rememberHomeWeather(lat: Double, lon: Double): com.focusflight.core.data.Weather? {
+    var w by remember { androidx.compose.runtime.mutableStateOf<com.focusflight.core.data.Weather?>(null) }
+    LaunchedEffect(lat, lon) {
+        while (true) {
+            w = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.focusflight.core.data.WeatherClient.current(lat, lon) } ?: w
+            delay(15 * 60_000L)
+        }
+    }
+    return w
+}

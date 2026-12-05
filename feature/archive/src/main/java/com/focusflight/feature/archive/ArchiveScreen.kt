@@ -1,6 +1,8 @@
 package com.focusflight.feature.archive
 
 import androidx.compose.animation.core.animateFloat
+import com.focusflight.core.data.formatDistance
+import com.focusflight.core.data.LocalDistanceUnit
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -174,7 +176,7 @@ private fun RecentFlightCard(f: Flight?, modifier: Modifier, onClick: () -> Unit
         Row(Modifier.align(Alignment.BottomStart).padding(start = 17.4.du, bottom = 15.du).fillMaxWidth().padding(end = 34.du), verticalAlignment = Alignment.Bottom) {
             Text(f.seat, style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White)
             Spacer(Modifier.width(20.du))
-            Text("${f.distanceKm} km", style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White)
+            Text(formatDistance(f.distanceKm, LocalDistanceUnit.current), style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White)
             Spacer(Modifier.weight(1f))
             Text(com.focusflight.core.data.DayMath.fmt("yyyy/MM/dd", f.startedAt), style = FFType.label(14.dsp, FontWeight.Normal), color = Color(0xFFA9A9AD))
         }
@@ -248,7 +250,7 @@ internal fun WorldCardArt(km: Int, modifier: Modifier, big: Boolean = false) {
             drawCircle(Brush.radialGradient(listOf(Color(0xFF6E6E72), Color(0xFF2A2A2D)), center = Offset(size.width + 2f * u, size.height + 6f * u), radius = 48f * u), 46f * u, Offset(size.width + 2f * u, size.height + 6f * u))
         }
         val around = km / 40_075.0
-        val flown = if (km < 1) "0 m" else "%,d km".format(km)
+        val flown = if (km < 1) "0 m" else formatDistance(km, LocalDistanceUnit.current)
         for (i in 2 downTo 0) {
             WorldMiniCard(
                 if (i == 0) "%.1fx".format(around) else "", if (i == 0) "Flown $flown" else "",

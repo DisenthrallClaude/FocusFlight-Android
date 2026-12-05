@@ -63,12 +63,37 @@ enum class HomeMapStyle(val label: String, val brightness: Float, val contrast: 
 
 enum class DistanceUnit(val label: String) { Km("Kilometers"), Mi("Miles") }
 
+/** What the P11 cabin window shows when it opens. */
+enum class PortholeView(val label: String) { Clouds("Sea of clouds"), Rainbow("Clouds & rainbow"), City("City below") }
+
+/** Which stylised city the P10 takeoff shot climbs out of. */
+enum class TakeoffCity(val label: String, val key: String?) {
+    Random("Random", null), Harbor("Harbor", "harbor"), Isles("Isles", "isles"), Delta("Delta", "delta"), Bay("Bay", "bay");
+    companion object {
+        val scenes = listOf("harbor", "isles", "delta", "bay")
+        fun pick(choice: TakeoffCity, last: String? = null, rnd: kotlin.random.Random = kotlin.random.Random.Default): String =
+            choice.key ?: scenes.filter { it != last }.random(rnd)
+    }
+}
+
+/** Distance in the user's unit ("322 km" / "200 mi"). */
+fun formatDistance(km: Int, unit: DistanceUnit, spaced: Boolean = false): String {
+    val sep = if (spaced) "  " else " "
+    return if (unit == DistanceUnit.Km) "%,d${sep}km".format(km) else "%,d${sep}mi".format((km * 0.621371).toInt())
+}
+fun distanceValue(km: Int, unit: DistanceUnit): Int = if (unit == DistanceUnit.Km) km else (km * 0.621371).toInt()
+fun DistanceUnit.short() = if (this == DistanceUnit.Km) "km" else "mi"
+
 data class Settings(
     val haptics: Boolean = true,
     val unit: DistanceUnit = DistanceUnit.Km,
     val keepScreenOn: Boolean = true,
     val sounds: Boolean = true,
     val reduceMotion: Boolean = false,
+    /** Synthesised cabin ambience (engine hum + air) while in flight. */
+    val ambience: Boolean = false,
+    /** Current weather line under the city on the Focus screen. */
+    val homeWeather: Boolean = true,
 )
 
 data class Preferences(
@@ -77,6 +102,12 @@ data class Preferences(
     val homeMapStyle: HomeMapStyle = HomeMapStyle.Terra,
     val scenarios: List<String> = DEFAULT_SCENARIOS,
     val settings: Settings = Settings(),
+    /** P11 map look, by MapLook name ("Graphite", "Silver", …). */
+    val flightMapLook: String = "Graphite",
+    val portholeView: PortholeView = PortholeView.Clouds,
+    val takeoffCity: TakeoffCity = TakeoffCity.Random,
+    /** Remember the Airplane Mode answer given in the per-flight prompt. */
+    val lastScene: String? = null,
 ) {
     companion object {
         val DEFAULT_SCENARIOS = listOf("阅读", "锻炼", "工作", "学习", "冥想", "创作", "专注")

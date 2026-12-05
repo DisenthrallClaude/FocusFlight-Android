@@ -17,7 +17,7 @@ SCALE = float(argv[3]) if len(argv) > 3 else 1.0
 os.makedirs(OUT, exist_ok=True)
 D = json.load(open(SRC))
 NAME = D['name']
-TOP = 3.0  # land surface height above the sea
+TOP = 9.0  # land surface height above the sea (embankment reads as a lit rim)
 rng = random.Random(D['seed'])
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -62,10 +62,10 @@ def building_mat(name, wall, roof, rough, metal, floor_amp):
     return m
 
 M = {}
-M['land'], _ = principled('land', (0.16, 0.16, 0.17), 0.9)
-M['block'], _ = principled('block', (0.27, 0.27, 0.28), 0.85)
-M['park'], _ = principled('park', (0.12, 0.12, 0.125), 0.95)
-M['bldg'] = building_mat('bldg', (0.50, 0.50, 0.52), (0.64, 0.64, 0.66), 0.72, 0.0, 0.18)
+M['land'], _ = principled('land', (0.075, 0.075, 0.08), 0.9)
+M['block'], _ = principled('block', (0.20, 0.20, 0.21), 0.85)
+M['park'], _ = principled('park', (0.06, 0.06, 0.062), 0.95)
+M['bldg'] = building_mat('bldg', (0.56, 0.56, 0.58), (0.72, 0.72, 0.74), 0.7, 0.0, 0.22)
 M['glass'] = building_mat('glass', (0.30, 0.31, 0.34), (0.55, 0.55, 0.57), 0.3, 0.55, 0.35)
 M['runway'], _ = principled('runway', (0.055, 0.055, 0.06), 0.9)
 M['taxi'], _ = principled('taxi', (0.10, 0.10, 0.105), 0.88)
@@ -79,12 +79,12 @@ M['bridge'], _ = principled('bridge', (0.62, 0.62, 0.64), 0.5, 0.3)
 wm, wb = principled('water', (0.010, 0.011, 0.013), 0.16)
 N = wm.node_tree.nodes
 tc = N.new('ShaderNodeTexCoord')
-n1 = N.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 1 / 70.0; n1.inputs['Detail'].default_value = 6
+n1 = N.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 1 / 160.0; n1.inputs['Detail'].default_value = 6
 n2 = N.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 1 / 9.0; n2.inputs['Detail'].default_value = 3
 link(wm, tc.outputs['Object'], n1.inputs['Vector']); link(wm, tc.outputs['Object'], n2.inputs['Vector'])
 add = N.new('ShaderNodeMath'); add.operation = 'ADD'; link(wm, n1.outputs['Fac'], add.inputs[0])
 m2 = N.new('ShaderNodeMath'); m2.operation = 'MULTIPLY'; m2.inputs[1].default_value = 0.35; link(wm, n2.outputs['Fac'], m2.inputs[0]); link(wm, m2.outputs[0], add.inputs[1])
-bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.22; bump.inputs['Distance'].default_value = 1.5
+bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.35; bump.inputs['Distance'].default_value = 3.0
 link(wm, add.outputs[0], bump.inputs['Height']); link(wm, bump.outputs['Normal'], wb.inputs['Normal'])
 M['water'] = wm
 
@@ -101,7 +101,7 @@ nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 3.2; nz.inp
 link(cm, tc.outputs['Generated'], nz.inputs['Vector'])
 nm = N.new('ShaderNodeMapRange'); nm.inputs['From Min'].default_value = 0.48; nm.inputs['From Max'].default_value = 0.78; link(cm, nz.outputs['Fac'], nm.inputs['Value'])
 mu = N.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; link(cm, fall.outputs['Result'], mu.inputs[0]); link(cm, nm.outputs['Result'], mu.inputs[1])
-dn = N.new('ShaderNodeMath'); dn.operation = 'MULTIPLY'; dn.inputs[1].default_value = 0.012; link(cm, mu.outputs[0], dn.inputs[0])
+dn = N.new('ShaderNodeMath'); dn.operation = 'MULTIPLY'; dn.inputs[1].default_value = 0.03; link(cm, mu.outputs[0], dn.inputs[0])
 link(cm, dn.outputs[0], vol.inputs['Density'])
 link(cm, vol.outputs['Volume'], N['Material Output'].inputs['Volume'])
 M['cloud'] = cm
@@ -271,14 +271,14 @@ for br in D['bridges']:
                         brm.ribbon([(Q.x, Q.y, top - j * 4), (R.x, R.y, tz)], 0.7, 0.7)
             brm.box(P.x, P.y, 5, br['width'] + 10, 5, math.degrees(math.atan2(dvec.y, dvec.x)), top - 6)
 for bw in D.get('breakwaters', []):
-    brm.ribbon([(x, y, 2.4) for x, y in bw], 26, 8)
+    brm.ribbon([(x, y, TOP - 3) for x, y in bw], 26, 12)
 objs['bridges'] = brm.build() if brm.v else None
 
 pm = Batch('piers', M['pier'])
-for cx2, cy2, l2, w2, r2 in D['piers']: pm.box(cx2, cy2, l2, w2, 8.0, r2, -5.5)
+for cx2, cy2, l2, w2, r2 in D['piers']: pm.box(cx2, cy2, l2, w2, TOP + 3.5, r2, -5.5)
 if pm.v: objs['piers'] = pm.build()
 ct = Batch('containers', M['cont'])
-for c in D['containers']: ct.box(c[0], c[1], c[2], c[3], c[4], c[5], 2.5 + c[6] - 1.6, tint=rng.choice([0.6, 0.8, 1.0, 1.2, 0.9]))
+for c in D['containers']: ct.box(c[0], c[1], c[2], c[3], c[4], c[5], TOP - 2.0, tint=rng.choice([0.6, 0.8, 1.0, 1.2, 0.9]))
 if ct.v: objs['containers'] = ct.build()
 for x, y, r, h in D.get('towers', []):
     bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=(x, y, TOP + h / 2), vertices=24)
@@ -299,13 +299,20 @@ for x, y, z, sx, sy, sz, r in D.get('clouds', []):
 cam = D['cam']
 f = Vector(cam['fwd']).normalized(); rgt = f.cross(Vector((0, 0, 1))).normalized(); up = rgt.cross(f)
 yaw = math.degrees(math.atan2(f.x, f.y))
-sun_az = math.radians(yaw - 75); sun_el = math.radians(30)
+sun_az = math.radians(yaw - 70); sun_el = math.radians(21)
 to_sun = Vector((math.sin(sun_az) * math.cos(sun_el), math.cos(sun_az) * math.cos(sun_el), math.sin(sun_el)))
-sd = bpy.data.lights.new('sun', 'SUN'); sd.energy = 3.2; sd.angle = math.radians(5.0); sd.color = (1.0, 0.985, 0.965)
+sd = bpy.data.lights.new('sun', 'SUN'); sd.energy = 4.2; sd.angle = math.radians(3.5); sd.color = (1.0, 0.985, 0.965)
 so = bpy.data.objects.new('sun', sd); scn.collection.objects.link(so)
 so.rotation_euler = to_sun.to_track_quat('Z', 'Y').to_euler()
 world = bpy.data.worlds.new('w'); scn.world = world; world.use_nodes = True
-bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.055, 0.06, 0.07, 1); bg.inputs['Strength'].default_value = 0.9
+WN = world.node_tree.nodes; bg = WN['Background']; bg.inputs['Strength'].default_value = 1.0
+# sky gradient: bright-ish haze at the horizon, dark zenith -> the sea reflects a soft gradient
+wtc = WN.new('ShaderNodeTexCoord'); wsep = WN.new('ShaderNodeSeparateXYZ')
+world.node_tree.links.new(wtc.outputs['Generated'], wsep.inputs[0])
+wmr = WN.new('ShaderNodeMapRange'); wmr.inputs['From Min'].default_value = 0.0; wmr.inputs['From Max'].default_value = 0.6
+world.node_tree.links.new(wsep.outputs['Z'], wmr.inputs['Value'])
+wmix = WN.new('ShaderNodeMixRGB'); wmix.inputs['Color1'].default_value = (0.32, 0.34, 0.37, 1); wmix.inputs['Color2'].default_value = (0.025, 0.028, 0.035, 1)
+world.node_tree.links.new(wmr.outputs['Result'], wmix.inputs['Fac']); world.node_tree.links.new(wmix.outputs['Color'], bg.inputs['Color'])
 
 def make_camera(name, pos, fwd, fov_v, focus, aperture_k):
     f = Vector(fwd).normalized(); r = f.cross(Vector((0, 0, 1))).normalized(); u = r.cross(f)
@@ -321,7 +328,7 @@ def make_camera(name, pos, fwd, fov_v, focus, aperture_k):
     co.matrix_world = mtx
     return co
 
-main_cam = make_camera('cam', cam['pos'], cam['fwd'], cam['fov_v'], cam['focus'], 0.0011)
+main_cam = make_camera('cam', cam['pos'], cam['fwd'], cam['fov_v'], cam['focus'], 0.0017)
 
 # ------------------------------------------------------------------ render
 
@@ -339,7 +346,7 @@ for vt, look in (('AgX', 'AgX - Medium High Contrast'), ('AgX', 'Medium High Con
     try:
         vs.view_transform = vt; vs.look = look; break
     except Exception as e: print('look', vt, look, e)
-vs.exposure = 0.35
+vs.exposure = 0.15
 scn.render.image_settings.file_format = 'PNG'; scn.render.image_settings.color_mode = 'RGB'
 
 def render(camobj, w, h, path, samples):
@@ -368,11 +375,12 @@ bpy.ops.object.select_all(action='DESELECT')
 for k, ob in objs.items():
     if ob is not None and k not in ('parks',):
         ob.select_set(True)
-try:
+if os.environ.get('FF_GLB'):
+  try:
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f'{NAME}.glb'), export_format='GLB', use_selection=True,
                               export_apply=False, export_yup=True, export_texcoords=False, export_normals=True,
                               export_materials='EXPORT', export_cameras=False, export_lights=False)
-except Exception as e:
+  except Exception as e:
     print('glb export failed', e)
 
 meta = dict(name=NAME, cam=D['cam'], screen=D['screen'], route3d=D['route3d'], airport=D['airport'], resolution=D['resolution'],

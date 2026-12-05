@@ -41,6 +41,8 @@ fun FocusFlightRoot(demo: Boolean = false) {
     LaunchedEffect(permissionEpoch) {
         val p: Place = repo.resolve()
         place = p
+        // then follow the user: the city name / globe pin update when they move
+        repo.updates().collect { place = it }
     }
     FocusFlightApp(place = place, demo = demo, onApplyIcon = { AppIconSwitcher.apply(ctx, it) })
 }

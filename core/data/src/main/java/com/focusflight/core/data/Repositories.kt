@@ -84,6 +84,12 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
         val screenOn = booleanPreferencesKey("keep_screen_on")
         val sounds = booleanPreferencesKey("sounds")
         val reduceMotion = booleanPreferencesKey("reduce_motion")
+        val ambience = booleanPreferencesKey("ambience")
+        val homeWeather = booleanPreferencesKey("home_weather")
+        val flightLook = stringPreferencesKey("flight_map_look")
+        val porthole = stringPreferencesKey("porthole_view")
+        val city = stringPreferencesKey("takeoff_city")
+        val lastScene = stringPreferencesKey("last_scene")
     }
 
     override val prefs: Flow<Preferences> = store.data.map { p -> read(p) }
@@ -100,7 +106,13 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
                 keepScreenOn = p[K.screenOn] ?: true,
                 sounds = p[K.sounds] ?: true,
                 reduceMotion = p[K.reduceMotion] ?: false,
+                ambience = p[K.ambience] ?: false,
+                homeWeather = p[K.homeWeather] ?: true,
             ),
+            flightMapLook = p[K.flightLook] ?: "Graphite",
+            portholeView = p[K.porthole]?.let { runCatching { PortholeView.valueOf(it) }.getOrNull() } ?: PortholeView.Clouds,
+            takeoffCity = p[K.city]?.let { runCatching { TakeoffCity.valueOf(it) }.getOrNull() } ?: TakeoffCity.Random,
+            lastScene = p[K.lastScene],
         )
 
     override suspend fun update(transform: (Preferences) -> Preferences) {
@@ -116,6 +128,12 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
             p[K.screenOn] = n.settings.keepScreenOn
             p[K.sounds] = n.settings.sounds
             p[K.reduceMotion] = n.settings.reduceMotion
+            p[K.ambience] = n.settings.ambience
+            p[K.homeWeather] = n.settings.homeWeather
+            p[K.flightLook] = n.flightMapLook
+            p[K.porthole] = n.portholeView.name
+            p[K.city] = n.takeoffCity.name
+            if (n.lastScene != null) p[K.lastScene] = n.lastScene else p.remove(K.lastScene)
         }
     }
 }
@@ -191,3 +209,6 @@ class AppGraph(
 }
 
 val LocalAppGraph = staticCompositionLocalOf<AppGraph> { error("AppGraph not provided") }
+
+/** Distance unit from Settings, provided at the app root. */
+val LocalDistanceUnit = androidx.compose.runtime.compositionLocalOf { DistanceUnit.Km }

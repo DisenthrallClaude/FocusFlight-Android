@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.unit.max
 import androidx.compose.material3.Text
@@ -31,7 +34,7 @@ import com.focusflight.core.designsystem.du
 
 /** P1 header: greeting (local-time aware) + current city, with a staged cinematic entrance. */
 @Composable
-fun FocusHeader(greeting: String, city: String, modifier: Modifier = Modifier, animateIn: Boolean = true) {
+fun FocusHeader(greeting: String, city: String, modifier: Modifier = Modifier, animateIn: Boolean = true, weather: com.focusflight.core.data.Weather? = null) {
     val a1 = remember { Animatable(if (animateIn) 0f else 1f) }
     val a2 = remember { Animatable(if (animateIn) 0f else 1f) }
     LaunchedEffect(Unit) {
@@ -70,6 +73,15 @@ fun FocusHeader(greeting: String, city: String, modifier: Modifier = Modifier, a
                     alpha = a2.value; translationY = (1f - a2.value) * 26f * density
                 },
             )
+        }
+        // live conditions, fading in once Open-Meteo answers
+        val wa by androidx.compose.animation.core.animateFloatAsState(if (weather != null) 1f else 0f, tween(900), label = "wx")
+        if (weather != null || wa > 0f) {
+            androidx.compose.foundation.layout.Row(Modifier.padding(top = 6.du).graphicsLayer { alpha = wa * a2.value }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.material3.Icon(com.focusflight.core.designsystem.FFIcons.Weather, null, tint = FFColors.Steel400, modifier = Modifier.size(13.du))
+                Spacer(Modifier.width(6.du))
+                Text(weather?.let { "${it.tempC.toInt()}°  ${it.label}" } ?: "", style = FFType.label(12.5.dsp), color = FFColors.Steel400)
+            }
         }
     }
 }

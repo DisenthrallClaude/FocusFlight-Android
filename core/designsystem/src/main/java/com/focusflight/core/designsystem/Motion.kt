@@ -1,5 +1,8 @@
 package com.focusflight.core.designsystem
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -17,4 +20,18 @@ object FFMotion {
 
     val Cinematic = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)      // expo-out
     val Gentle = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+}
+
+/** Wall clock that recomposes every [periodMs] (aligned to the period), for live counters. */
+@androidx.compose.runtime.Composable
+fun rememberTicker(periodMs: Long): Long {
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(periodMs) {
+        while (true) {
+            val t = System.currentTimeMillis()
+            kotlinx.coroutines.delay((periodMs - t % periodMs).coerceAtLeast(250))
+            now = System.currentTimeMillis()
+        }
+    }
+    return now
 }

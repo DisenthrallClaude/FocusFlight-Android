@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -54,6 +56,30 @@ class LocationRepository(context: Context) {
             ?: return Place(initial().city, loc.latitude, loc.longitude, Place.Source.Gps)
         prefs.edit().putString("city", city).putFloat("lat", loc.latitude.toFloat()).putFloat("lon", loc.longitude.toFloat()).apply()
         return Place(city, loc.latitude, loc.longitude, Place.Source.Gps)
+    }
+
+    /**
+     * Live city: low-power updates (network / passive providers, ≥ 5 min or ≥ 3 km apart). Each fix far
+     * enough from the last one is reverse-geocoded and cached, so the Focus screen follows the user.
+     */
+    @SuppressLint("MissingPermission")
+    fun updates(): kotlinx.coroutines.flow.Flow<Place> = kotlinx.coroutines.flow.callbackFlow {
+        if (!hasPermission()) { close(); return@callbackFlow }
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        var lastLat = Double.NaN; var lastLon = Double.NaN
+        val listener = android.location.LocationListener { loc ->
+            if (!lastLat.isNaN() && distanceKm(lastLat, lastLon, loc.latitude, loc.longitude) < 3.0) return@LocationListener
+            lastLat = loc.latitude; lastLon = loc.longitude
+            launch {
+                val city = withTimeoutOrNull(6_000) { geocode(loc.latitude, loc.longitude) } ?: cached()?.city ?: Fallback.city
+                prefs.edit().putString("city", city).putFloat("lat", loc.latitude.toFloat()).putFloat("lon", loc.longitude.toFloat()).apply()
+                trySend(Place(city, loc.latitude, loc.longitude, Place.Source.Gps))
+            }
+        }
+        val providers = lm.getProviders(true).filter { it == LocationManager.NETWORK_PROVIDER || it == LocationManager.PASSIVE_PROVIDER || it == LocationManager.GPS_PROVIDER }
+        val use = providers.firstOrNull { it == LocationManager.NETWORK_PROVIDER } ?: providers.firstOrNull { it == LocationManager.PASSIVE_PROVIDER } ?: providers.firstOrNull()
+        if (use != null) runCatching { lm.requestLocationUpdates(use, 5 * 60_000L, 3000f, listener, android.os.Looper.getMainLooper()) }
+        awaitClose { runCatching { lm.removeUpdates(listener) } }
     }
 
     @SuppressLint("MissingPermission")

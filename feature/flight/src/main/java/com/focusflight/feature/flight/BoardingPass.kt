@@ -1,6 +1,8 @@
 package com.focusflight.feature.flight
 
 import androidx.activity.compose.BackHandler
+import com.focusflight.core.data.formatDistance
+import com.focusflight.core.data.LocalDistanceUnit
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -302,7 +304,7 @@ fun PassBody(b: Booking, dots: Boolean, modifier: Modifier = Modifier) {
         Text(b.from.city, style = FFType.label(12.5.dsp), color = Color(0xFFBDBDC1), modifier = Modifier.offset(x = 22.5.du, y = 85.du))
         Text(b.to.city, style = FFType.label(12.5.dsp), color = Color(0xFFBDBDC1), textAlign = TextAlign.End, modifier = Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 85.du))
         Field("Seat", b.seat, Modifier.offset(x = 22.5.du, y = 118.du), end = false, mono = true)
-        Field("Distance", "${b.distanceKm}  km", Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 118.du), end = true, mono = true)
+        Field("Distance", formatDistance(b.distanceKm, LocalDistanceUnit.current, spaced = true), Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 118.du), end = true, mono = true)
         Field("Boarding", "Boarding Now", Modifier.offset(x = 22.5.du, y = 164.du), end = false, mono = false)
         Field("Date", DayMath.fmt("yyyy/MM/dd", b.createdAt), Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 164.du), end = true, mono = true)
     }

@@ -1,6 +1,8 @@
 package com.focusflight.feature.archive
 
 import android.content.Intent
+import com.focusflight.core.data.formatDistance
+import com.focusflight.core.data.LocalDistanceUnit
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -61,6 +63,8 @@ import com.focusflight.core.data.FlightStatus
 import com.focusflight.core.data.HomeMapStyle
 import com.focusflight.core.data.LocalAppGraph
 import com.focusflight.core.data.Preferences
+import com.focusflight.core.data.PortholeView
+import com.focusflight.core.data.TakeoffCity
 import com.focusflight.core.designsystem.FFColors
 import com.focusflight.core.designsystem.FFIcons
 import com.focusflight.core.designsystem.FFType
@@ -127,7 +131,6 @@ fun FlightDetailPage(id: Long, onBack: () -> Unit) {
     }
 }
 
-fun formatDistance(km: Int, unit: DistanceUnit) = if (unit == DistanceUnit.Km) "%,d km".format(km) else "%,d mi".format((km * 0.621371).toInt())
 
 /** Silver map card with the given routes (detail pages). */
 @Composable
@@ -207,7 +210,7 @@ fun WorldCardPage(onBack: () -> Unit) {
         Spacer(Modifier.height(16.du))
         Row(horizontalArrangement = Arrangement.spacedBy(10.du)) {
             StatTile("Around Earth", "%.2fx".format(km / 40_075.0), Modifier.weight(1f))
-            StatTile("Flown", "%,d km".format(km), Modifier.weight(1f))
+            StatTile("Flown", formatDistance(km, LocalDistanceUnit.current), Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.du))
         Row(horizontalArrangement = Arrangement.spacedBy(10.du)) {
@@ -217,7 +220,7 @@ fun WorldCardPage(onBack: () -> Unit) {
         Spacer(Modifier.height(10.du))
         Row(horizontalArrangement = Arrangement.spacedBy(10.du)) {
             StatTile("Flights", "${done.size} / ${flights.size}", Modifier.weight(1f))
-            StatTile("Longest", done.maxByOrNull { it.distanceKm }?.let { "${it.distanceKm} km" } ?: "—", Modifier.weight(1f))
+            StatTile("Longest", done.maxByOrNull { it.distanceKm }?.let { formatDistance(it.distanceKm, LocalDistanceUnit.current) } ?: "—", Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.du))
         Text("MILESTONES", style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
@@ -410,6 +413,24 @@ private fun SettingsPage(onBack: () -> Unit) {
             GroupDivider(); GroupRow("Keep screen on in flight", icon = FFIcons.Sparkle, trailing = { FFSwitch(s.keepScreenOn, { v -> set { it.copy(keepScreenOn = v) } }) })
             GroupDivider(); GroupRow("Reduce motion", icon = FFIcons.Clock, trailing = { FFSwitch(s.reduceMotion, { v -> set { it.copy(reduceMotion = v) } }) })
             GroupDivider(); GroupRow("Distance unit", icon = FFIcons.Route, value = s.unit.label, onClick = { set { it.copy(unit = if (it.unit == DistanceUnit.Km) DistanceUnit.Mi else DistanceUnit.Km) } })
+            GroupDivider(); GroupRow("Sounds", icon = FFIcons.Sparkle, trailing = { FFSwitch(s.sounds, { v -> set { it.copy(sounds = v) }; if (v) com.focusflight.core.designsystem.FFSound.chime() }) })
+            GroupDivider(); GroupRow("Cabin ambience in flight", icon = FFIcons.Plane, trailing = { FFSwitch(s.ambience, { v -> set { it.copy(ambience = v) } }) })
+            GroupDivider(); GroupRow("Weather on Focus", icon = FFIcons.Weather, trailing = { FFSwitch(s.homeWeather, { v -> set { it.copy(homeWeather = v) } }) })
+        }
+        Spacer(Modifier.height(16.du))
+        Text("FLIGHT", style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Spacer(Modifier.height(8.du))
+        GlassGroup {
+            GroupRow("Takeoff city", icon = FFIcons.Takeoff, value = prefs.takeoffCity.label, onClick = {
+                scope.launch { graph.prefs.update { it.copy(takeoffCity = TakeoffCity.entries[(it.takeoffCity.ordinal + 1) % TakeoffCity.entries.size]) } }
+            })
+            GroupDivider(); GroupRow("Window view", icon = FFIcons.Window, value = prefs.portholeView.label, onClick = {
+                scope.launch { graph.prefs.update { it.copy(portholeView = PortholeView.entries[(it.portholeView.ordinal + 1) % PortholeView.entries.size]) } }
+            })
+            GroupDivider(); GroupRow("In-flight map", icon = FFIcons.MapLayers, value = prefs.flightMapLook, onClick = {
+                val looks = listOf("Graphite", "Silver", "Relief")
+                scope.launch { graph.prefs.update { it.copy(flightMapLook = looks[(looks.indexOf(it.flightMapLook) + 1).mod(looks.size)]) } }
+            })
         }
         Spacer(Modifier.height(16.du))
         Text("DATA", style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
@@ -428,7 +449,7 @@ private fun SettingsPage(onBack: () -> Unit) {
         GlassGroup {
             GroupRow("3D renderer", value = if (FilamentSupport.available == true) "Filament (GPU)" else "CPU fallback")
             GroupDivider(); GroupRow("GPU", value = FilamentSupport.renderer.take(28).ifBlank { "—" })
-            GroupDivider(); GroupRow("Version", value = "1.0.0")
+            GroupDivider(); GroupRow("Version", value = "2.0.0 · round 2")
         }
         Spacer(Modifier.height(10.du))
         Text("Airports © OurAirports (public domain) · Coastlines © Natural Earth · Airliner model CC0 (tevy.dev) · Map tiles © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors · Weather by Open-Meteo.com",

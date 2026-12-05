@@ -15,6 +15,8 @@ data class Booking(
     val cabin: Cabin = Cabin.Economy,
     val scenario: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Stylised city of the P10 takeoff shot (harbor / isles / delta / bay). */
+    val scene: String = "harbor",
 )
 
 /** A flight in the air. Time is wall-clock based so it survives process death (persisted). */
@@ -69,7 +71,7 @@ object FlightSession {
         val b = a.booking
         val o = JSONObject()
             .put("from", ap(b.from)).put("to", ap(b.to)).put("minutes", b.minutes).put("km", b.distanceKm)
-            .put("seat", b.seat).put("cabin", b.cabin.name).put("scenario", b.scenario ?: "")
+            .put("seat", b.seat).put("cabin", b.cabin.name).put("scenario", b.scenario ?: "").put("scene", b.scene).put("created", b.createdAt)
             .put("startedAt", a.startedAt).put("pausedAccum", a.pausedAccumMs).put("pausedAt", a.pausedAt ?: -1L).put("speed", a.speed.toDouble())
         p.edit().putString("active", o.toString()).apply()
     }
@@ -81,6 +83,7 @@ object FlightSession {
             apOf(o.getJSONObject("from")), apOf(o.getJSONObject("to")), o.getInt("minutes"), o.getInt("km"),
             o.getString("seat"), runCatching { Cabin.valueOf(o.getString("cabin")) }.getOrDefault(Cabin.Economy),
             o.getString("scenario").ifBlank { null },
+            o.optLong("created", System.currentTimeMillis()), o.optString("scene", "harbor"),
         )
         val pa = o.getLong("pausedAt")
         ActiveFlight(b, o.getLong("startedAt"), o.getLong("pausedAccum"), if (pa < 0) null else pa, o.optDouble("speed", 1.0).toFloat())

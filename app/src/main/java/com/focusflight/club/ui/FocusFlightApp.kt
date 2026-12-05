@@ -23,6 +23,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.launch
+import com.focusflight.core.data.AirplaneMode
+import com.focusflight.core.data.TakeoffCity
+import com.focusflight.core.data.LocalDistanceUnit
+import com.focusflight.core.designsystem.FFHaptics
+import com.focusflight.core.designsystem.FFSound
+import com.focusflight.core.designsystem.LocalReduceMotion
+import com.focusflight.feature.focus.rememberHomeWeather
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -121,6 +131,13 @@ fun FocusFlightApp(
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val stack = remember { mutableStateListOf<Dest>().apply { addAll(initialStack); if (isEmpty() && FlightSession.active.value != null && globePreview == null) add(Dest.Journey(intro = false)) } }
     val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    // Settings that act globally
+    SideEffect {
+        FFHaptics.enabled = prefs.settings.haptics
+        FFSound.enabled = prefs.settings.sounds
+        FFSound.ambienceEnabled = prefs.settings.ambience
+    }
     val globe = rememberGlobeState(place.lat, place.lon)
     LaunchedEffect(place.lat, place.lon) { globe.setHome(place.lat, place.lon) }
     if (globePreview != null) globe.swayEnabled = false
@@ -135,10 +152,21 @@ fun FocusFlightApp(
         haptics.engage()
         if (FlightSession.active.value != null) push(Dest.Journey(intro = false)) else push(Dest.Route)
     }
-    fun board(b: Booking) {
-        FlightSession.start(b, speed = if (demo) 30f else 1f)
-        FocusFlightService.start(ctx, prefs.airplaneMode)
+    var askAirplane by remember { mutableStateOf<Booking?>(null) }
+    fun launch(b: Booking, dnd: Boolean) {
+        val scene = TakeoffCity.pick(prefs.takeoffCity, prefs.lastScene)
+        scope.launch { graph.prefs.update { it.copy(lastScene = scene) } }
+        FlightSession.start(b.copy(scene = scene, createdAt = System.currentTimeMillis()), speed = if (demo) 30f else 1f)
+        FocusFlightService.start(ctx, if (dnd) AirplaneMode.On else AirplaneMode.Off)
+        FFSound.chime()
         stack.clear(); stack.add(Dest.Journey(intro = true))
+    }
+    fun board(b: Booking) {
+        when (prefs.airplaneMode) {
+            AirplaneMode.On -> launch(b, true)
+            AirplaneMode.Off -> launch(b, false)
+            AirplaneMode.NotSet -> if (demo) launch(b, false) else askAirplane = b
+        }
     }
 
     // ---- demo autopilot: P1 → P2 → P3 → P1 → takeoff; every later screen drives itself ----
@@ -161,6 +189,7 @@ fun FocusFlightApp(
     )
     val globeLift by animateFloatAsState(if (tab == FlightTab.Stats) 1f else 0f, FFMotion.layout(), label = "lift")
 
+    CompositionLocalProvider(LocalDistanceUnit provides prefs.settings.unit, LocalReduceMotion provides prefs.settings.reduceMotion) {
     BoxWithConstraints(Modifier.fillMaxSize().background(FFColors.Space)) {
         val s = LocalDesignScale.current
         val wDu = maxWidth.value / s
@@ -190,7 +219,8 @@ fun FocusFlightApp(
                 label = "tab",
             ) { t ->
                 when (t) {
-                    FlightTab.Focus -> FocusHeader(greeting = greeting, city = place.city, animateIn = animateIntro)
+                    FlightTab.Focus -> FocusHeader(greeting = greeting, city = place.city, animateIn = animateIntro,
+                        weather = if (prefs.settings.homeWeather && globePreview == null) rememberHomeWeather(place.lat, place.lon) else null)
                     FlightTab.Stats -> StatsScreen(
                         onOpenGlobe = { push(Dest.Globe) },
                         onOpenFlights = { tab = FlightTab.Archive },
@@ -258,7 +288,18 @@ fun FocusFlightApp(
                 is Dest.Pref -> PreferencePage(d.page, onBack = { pop() }, onApplyIcon = { onApplyIcon(it); toast = "App icon · ${it.label}" })
             }
         }
+        askAirplane?.let { b ->
+            AirplaneAskSheet(
+                onChoice = { dnd, remember ->
+                    askAirplane = null
+                    if (remember) scope.launch { graph.prefs.update { it.copy(airplaneMode = if (dnd) AirplaneMode.On else AirplaneMode.Off) } }
+                    launch(b, dnd)
+                },
+                onDismiss = { askAirplane = null },
+            )
+        }
         Toast(toast)
+    }
     }
 }
 

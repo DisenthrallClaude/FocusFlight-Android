@@ -57,8 +57,8 @@ import com.focusflight.feature.flight.map.MapStyles
 import com.focusflight.feature.flight.map.rememberMapController
 import com.focusflight.feature.flight.service.Dnd
 import com.focusflight.feature.flight.service.FocusFlightService
-import com.focusflight.feature.flight.service.Weather
-import com.focusflight.feature.flight.service.WeatherClient
+import com.focusflight.core.data.Weather
+import com.focusflight.core.data.WeatherClient
 import com.focusflight.feature.focus.three.AirlinerPose
 import com.focusflight.feature.focus.three.AirlinerView
 import kotlinx.coroutines.Dispatchers

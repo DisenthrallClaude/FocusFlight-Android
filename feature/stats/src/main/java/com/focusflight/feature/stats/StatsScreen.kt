@@ -103,9 +103,24 @@ fun StatsScreen(
     onOpenFlight: (Long) -> Unit = {},
 ) {
     val graph = LocalAppGraph.current
-    val flights by graph.flights.flights().collectAsState(initial = emptyList())
+    val stored by graph.flights.flights().collectAsState(initial = emptyList())
     val prefs by graph.prefs.prefs.collectAsState(initial = Preferences())
+    val active by com.focusflight.core.data.FlightSession.active.collectAsState()
+    // live clock: a flight in the air counts into today's Focus Time as it goes; midnight rolls the day
+    val clock = com.focusflight.core.designsystem.rememberTicker(if (active != null) 15_000L else 60_000L).coerceAtLeast(today)
+    val todayStart = DayMath.startOfDay(clock)
     var day by remember { mutableLongStateOf(DayMath.startOfDay(today)) }
+    var followToday by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(todayStart) { if (followToday) day = todayStart }
+    val flights = remember(stored, active, clock) {
+        val a = active ?: return@remember stored
+        val b = a.booking
+        stored + Flight(
+            id = -1, from = b.from, to = b.to, seat = b.seat, cabin = b.cabin.label, plannedMinutes = b.minutes,
+            focusedSeconds = (a.elapsedMs(clock) / 1000).toInt(), distanceKm = (b.distanceKm * a.progress(clock)).toInt(),
+            startedAt = a.startedAt, endedAt = clock, status = com.focusflight.core.data.FlightStatus.COMPLETED, scenario = b.scenario,
+        )
+    }
     var range by remember { mutableStateOf(TimeRange.Day) }
     var scenario by remember { mutableStateOf<String?>(null) }
     var calendarOpen by remember { mutableStateOf(false) }
@@ -143,7 +158,7 @@ fun StatsScreen(
             exit = fadeOut(tween(160)) + shrinkVertically(tween(220), shrinkTowards = Alignment.Top),
             modifier = Modifier.align(Alignment.TopEnd).padding(top = topInset(16.7.du) + 44.du, end = 20.du),
         ) {
-            CalendarPanel(day, flights, onPick = { day = it; calendarOpen = false }, today = today)
+            CalendarPanel(day, flights, onPick = { day = it; followToday = it == todayStart; calendarOpen = false }, today = clock)
         }
     }
 
@@ -151,7 +166,7 @@ fun StatsScreen(
         FilterSheet(range, scenario, prefs.scenarios, onRange = { range = it }, onScenario = { scenario = it }, onDone = { filterOpen = false })
     }
     FFBottomSheet(editOpen, { editOpen = false }) {
-        EditSheet(inRange.ifEmpty { flights.take(30) }, prefs.scenarios, onOpenFlight = { editOpen = false; onOpenFlight(it) })
+        EditSheet(inRange.filter { it.id >= 0 }.ifEmpty { stored.take(30) }, prefs.scenarios, onOpenFlight = { editOpen = false; onOpenFlight(it) })
     }
 }
 

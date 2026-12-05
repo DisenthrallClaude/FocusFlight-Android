@@ -1,6 +1,8 @@
 package com.focusflight.feature.flight
 
 import androidx.activity.compose.BackHandler
+import com.focusflight.core.data.formatDistance
+import com.focusflight.core.data.LocalDistanceUnit
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -377,7 +379,7 @@ private fun AirportSearch(origin: Airport, onPick: (Airport) -> Unit, onClose: (
                         Text(a.name, style = FFType.label(9.5.dsp), color = FFColors.Steel300, maxLines = 1)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("${km.roundToInt()} km", style = FFType.mono(10.dsp), color = FFColors.Silver100)
+                        Text(formatDistance(km.roundToInt(), LocalDistanceUnit.current), style = FFType.mono(10.dsp), color = FFColors.Silver100)
                         Text("${Geo.minutesFor(km)} min", style = FFType.mono(9.dsp), color = FFColors.Steel400)
                     }
                 }

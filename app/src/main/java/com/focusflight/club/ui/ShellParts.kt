@@ -1,6 +1,7 @@
 package com.focusflight.club.ui
 
 import android.content.ComponentName
+import com.focusflight.core.data.LocalDistanceUnit
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -26,6 +27,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -99,7 +103,7 @@ fun GlobeScreen(place: Place, onBack: () -> Unit) {
         ) {
             GlobeStat("Flights", "${completed.size}", Modifier.weight(1f))
             GlobeStat("Airports", "${visits.size}", Modifier.weight(1f))
-            GlobeStat("Distance", "%,d km".format(completed.sumOf { it.distanceKm }), Modifier.weight(1.3f))
+            GlobeStat("Distance", com.focusflight.core.data.formatDistance(completed.sumOf { it.distanceKm }, LocalDistanceUnit.current), Modifier.weight(1.3f))
             GlobeStat("Focus", "${completed.sumOf { it.focusedSeconds } / 3600}h ${(completed.sumOf { it.focusedSeconds } / 60) % 60}m", Modifier.weight(1.2f))
         }
     }
@@ -125,3 +129,44 @@ object AppIconSwitcher {
         }
     }
 }
+
+/**
+ * Airplane Mode = "Not set" asks at every boarding: Do Not Disturb for this flight or not, optionally
+ * remembered (writes the preference, so the next flight goes straight to takeoff).
+ */
+@Composable
+fun AirplaneAskSheet(onChoice: (dnd: Boolean, remember: Boolean) -> Unit, onDismiss: () -> Unit) {
+    var rememberIt by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val enter = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.spring(0.8f, 220f)) }
+    BackHandler { onDismiss() }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value * 0.6f }.background(Color.Black).pressable(scaleDown = 1f, onClick = onDismiss))
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(start = 14.du, end = 14.du, bottom = bottomInset(18.du)).fillMaxWidth()
+                .graphicsLayer { translationY = (1f - enter.value) * 420f * density }
+                .glass(corner = 24.du, tint = Color(0xFF222224), alpha = 0.97f, elevation = 30.dp).padding(20.du),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.du).background(Brush.radialGradient(listOf(Color(0xFF8A7E72), Color(0xFF5E554C))), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(FFIcons.Plane, null, tint = Color.White, modifier = Modifier.size(18.du))
+                }
+                Spacer(Modifier.width(12.du))
+                Column {
+                    Text("Airplane mode for this flight?", style = FFType.label(15.dsp, FontWeight.SemiBold), color = Color.White)
+                    Text("Do Not Disturb silences notifications until you land.", style = FFType.label(10.5.dsp), color = FFColors.Steel300)
+                }
+            }
+            Spacer(Modifier.height(16.du))
+            com.focusflight.core.designsystem.components.MetalButton("Turn on Do Not Disturb", { onChoice(true, rememberIt) }, height = 46.du)
+            Spacer(Modifier.height(9.du))
+            com.focusflight.core.designsystem.components.GlassButton("Not this time", { onChoice(false, rememberIt) }, height = 42.du)
+            Spacer(Modifier.height(12.du))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Remember my choice", style = FFType.label(12.dsp), color = FFColors.Silver100, modifier = Modifier.weight(1f))
+                com.focusflight.core.designsystem.components.FFSwitch(rememberIt, { rememberIt = it })
+            }
+        }
+    }
+}
+

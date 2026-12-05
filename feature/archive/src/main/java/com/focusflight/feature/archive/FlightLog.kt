@@ -1,6 +1,8 @@
 package com.focusflight.feature.archive
 
 import androidx.activity.compose.BackHandler
+import com.focusflight.core.data.formatDistance
+import com.focusflight.core.data.LocalDistanceUnit
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -106,7 +108,7 @@ fun TicketCard(f: Flight, modifier: Modifier = Modifier) {
         }
         Row(Modifier.align(Alignment.BottomStart).padding(start = 15.du, end = 14.du, bottom = 10.du).fillMaxWidth()) {
             Text(f.from.city, style = FFType.label(8.6.dsp), color = FFColors.Steel300, modifier = Modifier.weight(1f))
-            Text("${f.seat} · ${f.distanceKm} km · ${f.focusedSeconds / 60} min", style = FFType.mono(8.dsp), color = FFColors.Steel400)
+            Text("${f.seat} · ${formatDistance(f.distanceKm, LocalDistanceUnit.current)} · ${f.focusedSeconds / 60} min", style = FFType.mono(8.dsp), color = FFColors.Steel400)
             Spacer(Modifier.weight(1f))
             Text(f.to.city, style = FFType.label(8.6.dsp), color = FFColors.Steel300)
         }

@@ -174,12 +174,12 @@ class City:
             self.buildings.append([cx + lx * ca - ly * sa, cy + lx * sa + ly * ca, w, d, h, rot + r_extra, z0, mat])
         if I > 0.5:
             # podium + 1-2 towers with setbacks
-            put(0, 0, bw * 0.92, bd * 0.9, rng.uniform(8, 16))
+            put(0, 0, bw * 0.92, bd * 0.9, rng.uniform(14, 30))
             n = 2 if bw > 80 and rng.random() < 0.6 else 1
             for k in range(n):
                 lx = (k - (n - 1) / 2) * bw * 0.46
                 s = rng.uniform(30, 46) if n == 2 else rng.uniform(40, 60)
-                h = 70 + hmax * I * rng.uniform(0.55, 1.15)
+                h = 120 + hmax * 1.35 * I * rng.uniform(0.55, 1.15)
                 mat = 1 if rng.random() < 0.18 else 0
                 put(lx, rng.uniform(-6, 6), s, s * rng.uniform(0.8, 1.15), h, mat=mat)
                 if h > 140 and rng.random() < 0.65:
@@ -187,25 +187,37 @@ class City:
                     put(lx, 0, s2, s2, h * rng.uniform(0.18, 0.32), z0=0.8 + h, mat=mat)
                     if rng.random() < 0.4: put(lx, 0, s2 * 0.4, s2 * 0.4, rng.uniform(10, 30), z0=0.8 + h * 1.25, mat=0)
         elif I > 0.2:
-            nx, ny = 2, 2
-            for a in range(nx):
-                for b in range(ny):
-                    if rng.random() < 0.08: continue
-                    lw, ld = bw / nx, bd / ny
-                    lx = -bw / 2 + lw * (a + 0.5); ly = -bd / 2 + ld * (b + 0.5)
-                    h = 14 + 130 * I * rng.uniform(0.4, 1.1)
-                    put(lx, ly, lw * rng.uniform(0.72, 0.9), ld * rng.uniform(0.72, 0.9), h, mat=1 if rng.random() < 0.06 else 0)
-                    if rng.random() < 0.3: put(lx, ly, lw * 0.3, ld * 0.3, 4, z0=0.8 + h)
+            style = rng.random()
+            if style < 0.35:
+                # perimeter block: four slabs around a courtyard
+                h = 26 + 150 * I * rng.uniform(0.5, 1.1)
+                t = min(bw, bd) * rng.uniform(0.22, 0.3)
+                put(0, bd / 2 - t / 2 - 2, bw * 0.9, t, h); put(0, -bd / 2 + t / 2 + 2, bw * 0.9, t, h * rng.uniform(0.7, 1.0))
+                put(bw / 2 - t / 2 - 2, 0, t, bd * 0.9 - 2 * t, h * rng.uniform(0.8, 1.1)); put(-bw / 2 + t / 2 + 2, 0, t, bd * 0.9 - 2 * t, h * rng.uniform(0.6, 1.0))
+                if rng.random() < 0.4: put(bw * 0.2, 0, t * 1.2, t * 1.2, h * 1.8)
+            else:
+                nx, ny = (2, 2) if rng.random() < 0.6 else (3, 2)
+                for a in range(nx):
+                    for b in range(ny):
+                        if rng.random() < 0.08: continue
+                        lw, ld = bw / nx, bd / ny
+                        lx = -bw / 2 + lw * (a + 0.5) + rng.uniform(-3, 3); ly = -bd / 2 + ld * (b + 0.5) + rng.uniform(-3, 3)
+                        h = 28 + 170 * I * rng.uniform(0.35, 1.15)
+                        fw, fd = lw * rng.uniform(0.68, 0.9), ld * rng.uniform(0.68, 0.9)
+                        put(lx, ly, fw, fd, h, mat=1 if rng.random() < 0.06 else 0)
+                        if rng.random() < 0.35: put(lx, ly, fw * 0.55, fd * 0.55, h * rng.uniform(0.15, 0.4), z0=0.8 + h)
+                        elif rng.random() < 0.4: put(lx, ly, fw * 0.3, fd * 0.3, 4, z0=0.8 + h)
         else:
-            nx = 4 if bw > 90 else 3; ny = 2
+            nx = rng.choice([3, 4, 4, 5]) if bw > 90 else 3; ny = rng.choice([2, 2, 3])
             for a in range(nx):
                 for b in range(ny):
-                    if rng.random() < 0.12: continue
+                    if rng.random() < 0.1: continue
                     lw, ld = bw / nx, bd / ny
-                    lx = -bw / 2 + lw * (a + 0.5); ly = -bd / 2 + ld * (b + 0.5)
-                    h = rng.uniform(6, 14) + 40 * I
-                    put(lx, ly, lw * rng.uniform(0.7, 0.88), ld * rng.uniform(0.7, 0.88), h)
-                    if rng.random() < 0.25: put(lx, ly + ld * 0.15, lw * 0.25, ld * 0.25, 2.5, z0=0.8 + h)
+                    lx = -bw / 2 + lw * (a + 0.5) + rng.uniform(-2, 2); ly = -bd / 2 + ld * (b + 0.5) + rng.uniform(-2, 2)
+                    h = rng.uniform(12, 30) + 70 * I
+                    fw, fd = lw * rng.uniform(0.66, 0.9), ld * rng.uniform(0.66, 0.9)
+                    put(lx, ly, fw, fd, h)
+                    if rng.random() < 0.3: put(lx, ly + ld * 0.12, fw * 0.32, fd * 0.32, 3.5, z0=0.8 + h)
 
     # ------------------------------------------------------------------ camera
 

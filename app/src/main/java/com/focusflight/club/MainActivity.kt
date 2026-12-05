@@ -37,7 +37,6 @@ class MainActivity : ComponentActivity() {
         com.focusflight.feature.flight.map.TileJsonCache.warm(this)
         val graph = AppGraph.get(this)
         demo = intent?.getBooleanExtra("demo", false) == true
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             CompositionLocalProvider(LocalAppGraph provides graph) {
                 FocusFlightTheme { key(epoch) { FocusFlightRoot(demo = demo) } }

@@ -1,6 +1,10 @@
 package com.focusflight.feature.flight
 
 import androidx.compose.animation.core.Animatable
+import com.focusflight.core.data.short
+import com.focusflight.core.data.distanceValue
+import com.focusflight.core.data.formatDistance
+import com.focusflight.core.data.LocalDistanceUnit
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -83,7 +87,7 @@ import com.focusflight.feature.flight.map.FlightMap
 import com.focusflight.feature.flight.map.MapLook
 import com.focusflight.feature.flight.map.MapStyles
 import com.focusflight.feature.flight.map.rememberMapController
-import com.focusflight.feature.flight.service.Weather
+import com.focusflight.core.data.Weather
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -422,8 +426,8 @@ internal fun BoxScope.InFlightChrome(
             Text("Distance Remaining", style = FFType.label(13.5.dsp), color = Color(0xFFB4B4B8))
             Spacer(Modifier.height(4.du))
             Text(buildAnnotatedString {
-                withStyle(SpanStyle(fontSize = 24.dsp, fontWeight = FontWeight.SemiBold)) { append("$remainKm") }
-                withStyle(SpanStyle(fontSize = 16.dsp, color = Color(0xFFCFCFD2))) { append(" km") }
+                withStyle(SpanStyle(fontSize = 24.dsp, fontWeight = FontWeight.SemiBold)) { append("${distanceValue(remainKm, LocalDistanceUnit.current)}") }
+                withStyle(SpanStyle(fontSize = 16.dsp, color = Color(0xFFCFCFD2))) { append(" ${LocalDistanceUnit.current.short()}") }
             }, style = FFType.label(24.dsp), color = Color.White)
         }
     }
@@ -530,7 +534,7 @@ internal fun BoxScope.PausedPanel(f: ActiveFlight, now: Long, confirmEnd: Boolea
     ) {
         Text("Holding pattern", style = FFType.display(20.dsp), color = Color.White)
         Spacer(Modifier.height(6.du))
-        Text("Paused · ${(f.remainingMs(now) / 60_000).toInt()} min and ${(f.booking.distanceKm * (1 - f.progress(now))).toInt()} km to ${f.booking.to.city}",
+        Text("Paused · ${(f.remainingMs(now) / 60_000).toInt()} min and ${formatDistance((f.booking.distanceKm * (1 - f.progress(now))).toInt(), LocalDistanceUnit.current)} to ${f.booking.to.city}",
             style = FFType.label(10.5.dsp), color = FFColors.Steel200)
         Spacer(Modifier.height(18.du))
         MetalButton("Resume Flight", onResume, height = 46.du)
@@ -562,7 +566,7 @@ internal fun BoxScope.ArrivalCard(b: Booking, canceled: Boolean, focusedSec: Int
                 Spacer(Modifier.weight(1f))
                 Row {
                     Stat("Focus", "${focusedSec / 60} min", Modifier.weight(1f))
-                    Stat("Distance", "$km km", Modifier.weight(1f))
+                    Stat("Distance", formatDistance(km, LocalDistanceUnit.current), Modifier.weight(1f))
                     Stat("Seat", b.seat, Modifier.weight(0.8f))
                     Stat("Scenario", b.scenario ?: "—", Modifier.weight(1f))
                 }
