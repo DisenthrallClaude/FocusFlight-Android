@@ -139,6 +139,8 @@ fun FlightJourneyScreen(
     val prefs by graph.prefs.prefs.collectAsState(initial = com.focusflight.core.data.Preferences())
     val reduceMotion = com.focusflight.core.designsystem.LocalReduceMotion.current
     val city = remember(b.scene) { CityMeta.load(ctx, b.scene) ?: CityMeta.load(ctx, "harbor") }
+    // decode the takeoff plate while the P9 pass is on screen
+    com.focusflight.core.designsystem.rememberAsset("cities/${city?.name ?: "harbor"}.jpg")
     val controller = rememberMapController()
     val clock = remember { Animatable(freezeAt ?: if (intro) 0f else Take.END) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -329,7 +331,7 @@ fun FlightJourneyScreen(
 
         // ---------- P10 city (Filament real time, Cycles plate fallback) ----------
         val cityA = ss(Take.PASS_END + 0.2f, Take.PASS_END + 1.4f, t) * (1f - ss(Take.ROUTE_END + 0.9f, Take.END - 0.45f, t))
-        val push = 1.2f - 0.2f * easeInOut((t - Take.PASS_END) / 2.2f) + 0.075f * easeInOut((t - Take.CLIMB_END) / (Take.ROUTE_END + 1.5f - Take.CLIMB_END))
+        val push = 1.16f - 0.17f * easeInOut((t - Take.PASS_END) / 2.0f) + 0.04f * easeInOut((t - Take.CLIMB_END) / (Take.ROUTE_END + 1.5f - Take.CLIMB_END))
         val drift = Offset(-0.012f * easeInOut((t - Take.PASS_END) / (Take.END - Take.PASS_END)), 0.006f * easeInOut((t - Take.PASS_END) / (Take.END - Take.PASS_END)))
         val frame = remember(city, wPx, hPx) { city?.let { CityFrame(it, wPx, hPx) } }
         if (city != null && inIntro && cityA > 0.005f) CityStage(city, push = { push }, drift = { drift }, alpha = { cityA })
@@ -374,18 +376,18 @@ fun FlightJourneyScreen(
                 val a = arcNow ?: anchorP9
                 planePos = Offset(lerpF(anchorP9.x, a.x, e), lerpF(anchorP9.y, a.y, e))
                 planeHeading = lerpAngle(0.0, tangent.toDouble(), e.toDouble()).toFloat()
-                planeSpan = lerpF(0.78f, 0.17f, e); planeElev = lerpF(90f, 64f, e)
+                planeSpan = lerpF(0.78f, 0.21f, e); planeElev = lerpF(90f, 64f, e)
             }
             t <= Take.ROUTE_END -> {
                 planePos = arcNow ?: anchorP9; planeHeading = tangent
-                planeSpan = lerpF(0.17f, 0.145f, (t - Take.CLIMB_END) / (Take.ROUTE_END - Take.CLIMB_END)); planeElev = 62f
+                planeSpan = lerpF(0.21f, 0.185f, (t - Take.CLIMB_END) / (Take.ROUTE_END - Take.CLIMB_END)); planeElev = 62f
             }
             t < Take.END -> {
                 val e = easeInOut((t - Take.ROUTE_END) / (Take.END - Take.ROUTE_END))
                 val a = arcNow ?: anchorP11
                 planePos = Offset(lerpF(a.x, anchorP11.x, e), lerpF(a.y, anchorP11.y, e))
                 planeHeading = lerpAngle(tangent.toDouble(), -40.0, e.toDouble()).toFloat()
-                planeSpan = lerpF(0.15f, 0.47f, e); planeElev = 62f
+                planeSpan = lerpF(0.185f, 0.47f, e); planeElev = 62f
             }
             mode == ViewMode.Follow -> { planePos = anchorP11; planeHeading = -40f; planeSpan = 0.47f; planeElev = 62f }
             mode == ViewMode.North -> { planePos = anchorP11; planeHeading = course.toFloat(); planeSpan = 0.47f; planeElev = 62f }

@@ -143,12 +143,14 @@ fun GlobeStage(
                         onRelease = { rendererRef?.destroy(); rendererRef = null },
                     )
                 }
-                backend == GlobeBackend.Software -> if (visible) {
+                // kept composed while hidden (paused) so its lookup table and last frame survive tab switches
+                backend == GlobeBackend.Software -> Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (visibleState) 1f else 0f }) {
                     SoftwareGlobe(
+                        animate = visible,
                         orientation = { state.renderLat to state.renderLon },
                         framing = { fw, fh -> Triple(fw / 2f, fh * GlobeMath.CENTER_Y, GlobeMath.silhouetteRadius(fw, fh)) },
                         camDist = { fw, fh -> GlobeMath.cameraDistance(fw, fh) },
-                        resolution = 0.5f,
+                        resolution = 0.42f,
                         brightness = { brightState * 1.05f },
                         onFirstFrame = { ready = true },
                     )

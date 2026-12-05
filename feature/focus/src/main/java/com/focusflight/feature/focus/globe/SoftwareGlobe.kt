@@ -82,8 +82,8 @@ class SoftwareGlobeRenderer {
         out: IntArray, w: Int, h: Int, cx: Float, cy: Float, radius: Float, camDist: Double,
         viewLat: Float, viewLon: Float, tex: EarthTexture, brightness: Float = 1f,
     ) {
-        // pitch quantised to 0.5° so the intro sweep rebuilds the lookup table ~40× instead of ~400×
-        val q = Math.round(viewLat * 2f)
+        // pitch quantised to 1° so the intro sweep rebuilds the lookup table rarely (each rebuild is a full ray cast)
+        val q = Math.round(viewLat) * 2
         val k = "$w|$h|$cx|$cy|$radius|$camDist|$q|${tex.h}|${tex.w}"
         if (k != key) { buildLut(w, h, cx, cy, radius, camDist, q / 2f, tex); key = k }
         java.util.Arrays.fill(out, 0)
