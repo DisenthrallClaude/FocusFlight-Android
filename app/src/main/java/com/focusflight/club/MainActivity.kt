@@ -25,6 +25,7 @@ import com.focusflight.core.designsystem.FocusFlightTheme
  */
 class MainActivity : ComponentActivity() {
     private var demo by mutableStateOf(false)
+    private var shot by mutableStateOf<String?>(null)
     private var epoch by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,9 +38,15 @@ class MainActivity : ComponentActivity() {
         com.focusflight.feature.flight.map.TileJsonCache.warm(this)
         val graph = AppGraph.get(this)
         demo = intent?.getBooleanExtra("demo", false) == true
+        shot = intent?.getStringExtra("shot")
         setContent {
             CompositionLocalProvider(LocalAppGraph provides graph) {
-                FocusFlightTheme { key(epoch) { FocusFlightRoot(demo = demo) } }
+                FocusFlightTheme {
+                    key(epoch) {
+                        val s = shot
+                        if (s != null) com.focusflight.club.ui.DebugShot(s, onExit = { shot = null }) else FocusFlightRoot(demo = demo)
+                    }
+                }
             }
         }
     }
@@ -48,5 +55,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("demo", false)) { demo = true; epoch++ }
+        intent.getStringExtra("shot")?.let { shot = it; epoch++ }
     }
 }

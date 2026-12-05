@@ -66,6 +66,28 @@ sleep 1.5; adb exec-out screencap -p > shots/p4_archive_lower.png
 adb shell input swipe 540 1900 540 500 600
 sleep 1.5; adb exec-out screencap -p > shots/p4_archive_lower2.png
 timeout 30 adb shell dumpsys notification --noredact > shots/notifications.txt || true
+
+# deterministic single-screen captures (see DebugShots.kt)
+shot() {
+  adb shell am force-stop $PKG; sleep 1
+  adb shell am start -W -n $PKG/.MainActivity --es shot "$1" >/dev/null
+  sleep ${3:-7}
+  dismiss_anr
+  adb exec-out screencap -p > "shots/$2.png"
+}
+mkdir -p shots/extra
+for c in harbor isles delta bay; do shot "city:$c:7.6" "extra/city_$c" 9; done
+shot "city:harbor:4.6" "extra/city_harbor_climb" 9
+shot "city:delta:10.6" "extra/city_delta_handover" 9
+shot "tear:0.35" "extra/tear_35" 5
+shot "tear:0.75" "extra/tear_75" 5
+shot "fall:0.25" "extra/fall_25" 5
+shot "fall:0.6" "extra/fall_60" 5
+shot "p6" "extra/p6_pass" 5
+shot "window:Clouds" "extra/window_clouds" 9
+shot "window:Rainbow" "extra/window_rainbow" 9
+shot "window:City:delta" "extra/window_city" 9
+adb shell am force-stop $PKG
 timeout 60 adb logcat -d > shots/logcat.txt
 timeout 30 adb shell dumpsys gfxinfo $PKG > shots/gfxinfo.txt || true
 exit 0

@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -155,7 +156,7 @@ internal fun PassCard(b: Booking, modifier: Modifier, shimmer: Float = 0f, tilt:
         val shape = Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, path, notches)
         drawPath(shape, Color.Black.copy(alpha = 0.55f), style = Stroke(10f * density))
         drawPath(shape, Brush.verticalGradient(listOf(Color(0xFF232325), Color(0xFF1A1A1C))))
-        androidx.compose.ui.graphics.drawscope.clipPath(shape) { drawBrushedTitanium(tilt, u, 0.8f) }
+        clipPath(shape) { drawBrushedTitanium(tilt, u, 0.8f) }
         drawPath(shape, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f))), style = Stroke(1f * density))
         // slow sheen
         val sx = (shimmer / 3.4f).coerceIn(0f, 1f) * (size.width * 1.6f) - size.width * 0.3f

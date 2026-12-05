@@ -121,6 +121,8 @@ fun FlightJourneyScreen(
     demo: Boolean = false,
     freezeAt: Float? = null,
     freezeProgress: Float? = null,
+    /** Screenshot hook: open the cabin window on this view. */
+    openWindow: com.focusflight.core.data.PortholeView? = null,
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -144,9 +146,9 @@ fun FlightJourneyScreen(
     var look by remember { mutableStateOf(MapLook.Graphite) }
     LaunchedEffect(prefs.flightMapLook) { MapLook.entries.firstOrNull { it.name == prefs.flightMapLook }?.let { look = it } }
     var fullscreen by remember { mutableStateOf(false) }
-    var porthole by remember { mutableStateOf(false) }
+    var porthole by remember { mutableStateOf(openWindow != null) }
     var portholeView by remember { mutableStateOf(com.focusflight.core.data.PortholeView.Clouds) }
-    LaunchedEffect(prefs.portholeView) { portholeView = prefs.portholeView }
+    LaunchedEffect(prefs.portholeView, openWindow) { portholeView = openWindow ?: prefs.portholeView }
     var dnd by remember { mutableStateOf(Dnd.isOn(ctx)) }
     var weather by remember { mutableStateOf<Weather?>(null) }
     var destWeather by remember { mutableStateOf<Weather?>(null) }
@@ -326,7 +328,7 @@ fun FlightJourneyScreen(
         DayNightGrade(now, Modifier.fillMaxSize())
 
         // ---------- P10 city (Filament real time, Cycles plate fallback) ----------
-        val cityA = ss(Take.PASS_END + 0.2, Take.PASS_END + 1.4, t) * (1f - ss(Take.ROUTE_END + 0.9, Take.END - 0.45, t))
+        val cityA = ss(Take.PASS_END + 0.2f, Take.PASS_END + 1.4f, t) * (1f - ss(Take.ROUTE_END + 0.9f, Take.END - 0.45f, t))
         val push = 1.2f - 0.2f * easeInOut((t - Take.PASS_END) / 2.2f) + 0.075f * easeInOut((t - Take.CLIMB_END) / (Take.ROUTE_END + 1.5f - Take.CLIMB_END))
         val drift = Offset(-0.012f * easeInOut((t - Take.PASS_END) / (Take.END - Take.PASS_END)), 0.006f * easeInOut((t - Take.PASS_END) / (Take.END - Take.PASS_END)))
         val frame = remember(city, wPx, hPx) { city?.let { CityFrame(it, wPx, hPx) } }

@@ -107,15 +107,15 @@ private const val STUB_H = 82.5f  // barcode stub
  * with spin and a softening shadow. [autoTear] performs the gesture by itself (demo / autopilot).
  */
 @Composable
-fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, startCheckedIn: Boolean = false, autoTear: Boolean = false, freezeTear: Float? = null) {
+fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, startCheckedIn: Boolean = false, autoTear: Boolean = false, freezeTear: Float? = null, freezeFall: Float? = null) {
     val haptics = rememberHaptics()
     val tilt by com.focusflight.core.designsystem.rememberTilt(enabled = freezeTear == null)
     val scope = rememberCoroutineScope()
     var checkedIn by remember { mutableStateOf(startCheckedIn) }
     val move = remember { Animatable(if (startCheckedIn) 1f else 0f) }
     val tear = remember { Animatable(freezeTear ?: 0f) }
-    var released by remember { mutableStateOf(false) }
-    val fall = remember { StubFall() }
+    var released by remember { mutableStateOf(freezeFall != null) }
+    val fall = remember { StubFall().also { f -> freezeFall?.let { k -> f.x = 70f * k; f.y = 900f * k * k + 120f * k; f.rot = 28f * k; f.flip = 2.3f * k } } }
     var frameTick by remember { mutableLongStateOf(0L) }
     BackHandler { if (checkedIn && !released) { checkedIn = false; scope.launch { move.animateTo(0f, FFMotion.layout()); tear.snapTo(0f) } } else onBack() }
 
@@ -287,6 +287,7 @@ fun PassBody(b: Booking, dots: Boolean, modifier: Modifier = Modifier, tilt: Off
     val world = rememberAsset(if (dots) "img/world_dots.png" else "img/world_dark.png")
     val ds = LocalDesignScale.current
     val emboss = androidx.compose.ui.text.rememberTextMeasurer()
+    val embossStyle = FFType.mono(5.2.dsp).copy(letterSpacing = 0.18.em)
     Box(modifier.requiredSize(PASS_W.du, BODY_H.du).shadow(22.dp, PassBodyShape, ambientColor = Color.Black, spotColor = Color.Black)) {
         Canvas(Modifier.fillMaxSize()) {
             val u = ds * density
@@ -302,7 +303,7 @@ fun PassBody(b: Booking, dots: Boolean, modifier: Modifier = Modifier, tilt: Off
                 drawBrushedTitanium(tilt, u)
                 // embossed micro-print just above the perforation: lit lower lip, shadowed upper edge
                 val line = "FOCUS FLIGHT CLUB · ".repeat(8)
-                val style = FFType.mono(5.2.dsp).copy(letterSpacing = 0.18.em)
+                val style = embossStyle
                 val y = size.height - 13f * u
                 drawText(emboss, line, Offset(16f * u, y + 0.5f * u), style.copy(color = Color.White.copy(alpha = 0.09f)), maxLines = 1, softWrap = false)
                 drawText(emboss, line, Offset(16f * u, y - 0.4f * u), style.copy(color = Color.Black.copy(alpha = 0.45f)), maxLines = 1, softWrap = false)

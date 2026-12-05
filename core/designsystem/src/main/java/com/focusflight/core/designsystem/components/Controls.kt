@@ -43,6 +43,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -251,7 +254,45 @@ fun DetailPage(
     scroll: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(modifier.fillMaxSize().background(FFColors.Space).clickable(remember { MutableInteractionSource() }, null) {}) {
+    // edge swipe back: drag from the left edge, the page follows the finger on a spring and pops past 30 %
+    val haptics = rememberHaptics()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val drag = remember { androidx.compose.animation.core.Animatable(0f) }
+    val armed = remember { booleanArrayOf(false, false) }
+    Box(
+        modifier.fillMaxSize()
+            .graphicsLayer {
+                translationX = drag.value
+                val k = (drag.value / size.width).coerceIn(0f, 1f)
+                scaleX = 1f - 0.04f * k; scaleY = scaleX
+                shadowElevation = 30f * k; shape = RoundedCornerShape(24.dp * k); clip = k > 0f
+            }
+            .background(FFColors.Space)
+            .pointerInput(Unit) {
+                val edge = 30.dp.toPx()
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> armed[0] = o.x < edge; armed[1] = false },
+                    onDragEnd = {
+                        if (!armed[0]) return@detectHorizontalDragGestures
+                        val w = size.width.toFloat()
+                        scope.launch {
+                            if (drag.value > w * 0.3f) { haptics.select(); drag.animateTo(w, androidx.compose.animation.core.tween(220)); onBack() }
+                            else drag.animateTo(0f, androidx.compose.animation.core.spring(0.75f, 380f))
+                        }
+                    },
+                    onDragCancel = { scope.launch { drag.animateTo(0f, androidx.compose.animation.core.spring(0.75f, 380f)) } },
+                    onHorizontalDrag = { ch, dx ->
+                        if (!armed[0]) return@detectHorizontalDragGestures
+                        ch.consume()
+                        val nv = (drag.value + dx).coerceAtLeast(0f)
+                        if (!armed[1] && nv > size.width * 0.3f) { armed[1] = true; haptics.tick() }
+                        if (armed[1] && nv < size.width * 0.3f) armed[1] = false
+                        scope.launch { drag.snapTo(nv) }
+                    },
+                )
+            }
+            .clickable(remember { MutableInteractionSource() }, null) {},
+    ) {
         Box(Modifier.fillMaxWidth().height(260.du).background(Brush.verticalGradient(listOf(Color(0xFF151517), Color.Transparent))))
         Column(
             Modifier.fillMaxSize().padding(top = topInset(18.du)).let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
