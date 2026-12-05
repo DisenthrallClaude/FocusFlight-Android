@@ -1,57 +1,46 @@
 #!/usr/bin/env bash
-# Real-device-like capture on the CI emulator: Filament globe, intro motion, drag, tab switching.
+# Full-flow capture on the CI emulator (SwiftShader GPU → Filament stays on its CPU fallback, MapLibre on GL):
+# launches the demo autopilot, which walks P1 → P2 → P3 → P5 → P6/P7 → P8 → P9/P10 → P11 → landing by itself,
+# records the screen and grabs a frame about every second.
 set -x
-mkdir -p shots
+mkdir -p shots/flow
 PKG=com.focusflight.club
 adb wait-for-device
 adb shell wm size; adb shell wm density
 adb install -r apk/app-debug.apk || exit 1
-adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION
-adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
+for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
 adb shell cmd location set-location-enabled true || true
 adb emu geo fix 114.9336 25.8292 || true
 sleep 2
 adb emu geo fix 114.9336 25.8292 || true
+# warm-up launch so location + first-run sample data are in place, then stop
+adb shell am start -W -n $PKG/.MainActivity
+sleep 8
+adb exec-out screencap -p > shots/warmup_p1.png
+adb shell am force-stop $PKG
+sleep 1
 adb logcat -c
-adb shell screenrecord --time-limit 40 --bit-rate 8000000 /sdcard/intro.mp4 &
+adb shell screenrecord --time-limit 175 --bit-rate 6000000 --size 720x1600 /sdcard/flow.mp4 &
 REC=$!
 sleep 1
-adb shell am start -W -n $PKG/.MainActivity
-sleep 3;  adb exec-out screencap -p > shots/emu_01_t3s.png
-sleep 4;  adb exec-out screencap -p > shots/emu_02_t7s.png
-sleep 6;  adb exec-out screencap -p > shots/emu_03_p1_settled.png
+adb shell am start -W -n $PKG/.MainActivity --ez demo true
+START=$(date +%s)
+i=0
+while [ $(( $(date +%s) - START )) -lt 150 ]; do
+  T=$(( $(date +%s) - START ))
+  adb exec-out screencap -p > shots/flow/f_$(printf %03d $i)_t${T}s.png
+  i=$((i+1))
+  sleep 0.4
+done
 wait $REC
-adb pull /sdcard/intro.mp4 shots/intro.mp4 || true
-sleep 12; adb exec-out screencap -p > shots/emu_03b_p1_t27s.png
-sleep 10; adb exec-out screencap -p > shots/emu_03c_p1_t37s.png
+adb pull /sdcard/flow.mp4 shots/flow.mp4 || true
 
-# drag the globe
-adb shell input swipe 300 1300 900 1150 350
-sleep 0.4; adb exec-out screencap -p > shots/emu_04_drag.png
-sleep 7;   adb exec-out screencap -p > shots/emu_05_returned.png
-
-tap_label() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb pull /sdcard/ui.xml shots/ui.xml >/dev/null 2>&1
-  python3 - "$1" <<'PY'
-import re, sys
-s = open("shots/ui.xml", encoding="utf-8").read()
-m = re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(sys.argv[1]), s)
-if m:
-    a, b, c, d = map(int, m.groups())
-    print((a + c) // 2, (b + d) // 2 - 30)
-PY
-}
-XY=$(tap_label Stats); echo "stats at $XY"
-[ -n "$XY" ] && adb shell input tap $XY
-sleep 0.35; adb exec-out screencap -p > shots/emu_06_to_stats_midway.png
-sleep 2;    adb exec-out screencap -p > shots/emu_07_stats.png
-XY=$(tap_label Archive); echo "archive at $XY"
-[ -n "$XY" ] && adb shell input tap $XY
-sleep 2;    adb exec-out screencap -p > shots/emu_08_archive.png
-XY=$(tap_label Focus); echo "focus at $XY"
-[ -n "$XY" ] && adb shell input tap $XY
-sleep 3;    adb exec-out screencap -p > shots/emu_09_back_focus.png
+# P4: lower half of Archive (demo ends on the Archive tab)
+adb shell input swipe 540 1900 540 500 600
+sleep 1.5; adb exec-out screencap -p > shots/p4_archive_lower.png
+adb shell input swipe 540 1900 540 500 600
+sleep 1.5; adb exec-out screencap -p > shots/p4_archive_lower2.png
+adb shell dumpsys notification --noredact > shots/notifications.txt || true
 adb logcat -d > shots/logcat.txt
 adb shell dumpsys gfxinfo $PKG > shots/gfxinfo.txt || true
 exit 0

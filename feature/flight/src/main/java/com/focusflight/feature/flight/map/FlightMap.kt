@@ -68,7 +68,24 @@ class MapController {
     var cameraTick by mutableIntStateOf(0)
     var ready by mutableStateOf(false)
 
-    fun move(c: Cam) { map?.moveCamera(CameraUpdateFactory.newCameraPosition(c.toPosition())) }
+    fun move(c: Cam) { val m = map; if (m != null) m.moveCamera(CameraUpdateFactory.newCameraPosition(c.toPosition())) else if (previewSizePx != null) { previewCam = c; cameraTick++ } }
+
+    // ---- stand-in projection when no GL map exists (JVM screenshot tests) ----
+    internal var previewCam: Cam? = null
+    internal var previewSizePx: Pair<Float, Float>? = null
+    internal var previewDensity = 1f
+    private fun previewProject(lat: Double, lon: Double): Offset? {
+        val c = previewCam ?: return null
+        val (w, h) = previewSizePx ?: return null
+        val world = 512.0 * Math.pow(2.0, c.zoom)
+        fun mx(lo: Double) = (lo + 180.0) / 360.0 * world
+        fun my(la: Double): Double { val r = Math.toRadians(la.coerceIn(-85.0, 85.0)); return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * world }
+        val dx = mx(lon) - mx(c.lon); val dy = my(lat) - my(c.lat)
+        val b = Math.toRadians(-c.bearing)
+        val rx = dx * Math.cos(b) - dy * Math.sin(b); val ry = dx * Math.sin(b) + dy * Math.cos(b)
+        val squash = Math.cos(Math.toRadians(c.tilt)).coerceAtLeast(0.45)
+        return Offset((w / 2 + rx * previewDensity).toFloat(), (h / 2 + ry * squash * previewDensity).toFloat())
+    }
     fun animate(c: Cam, ms: Int) { map?.animateCamera(CameraUpdateFactory.newCameraPosition(c.toPosition()), ms) }
     fun ease(c: Cam, ms: Int) { map?.easeCamera(CameraUpdateFactory.newCameraPosition(c.toPosition()), ms) }
     fun fit(points: List<Pair<Double, Double>>, paddingPx: Int, ms: Int = 1200) {
@@ -77,15 +94,30 @@ class MapController {
         val b = LatLngBounds.Builder().apply { points.forEach { include(LatLng(it.first, it.second)) } }.build()
         runCatching { m.animateCamera(CameraUpdateFactory.newLatLngBounds(b, paddingPx), ms) }
     }
-    fun camera(): Cam? = map?.cameraPosition?.let { Cam(it.target?.latitude ?: 0.0, it.target?.longitude ?: 0.0, it.zoom, it.tilt, it.bearing) }
+    /** Called when the user drags / pinches the map (not for programmatic moves). */
+    var onUserGesture: (() -> Unit)? = null
+
+    fun setGestures(enabled: Boolean) {
+        map?.uiSettings?.apply { isScrollGesturesEnabled = enabled; isZoomGesturesEnabled = enabled; isDoubleTapGesturesEnabled = enabled }
+    }
+
+    fun setLayerVisible(id: String, visible: Boolean) {
+        runCatching { style?.getLayer(id)?.setProperties(PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE)) }
+    }
+
+    fun camera(): Cam? = map?.cameraPosition?.let { Cam(it.target?.latitude ?: 0.0, it.target?.longitude ?: 0.0, it.zoom, it.tilt, it.bearing) } ?: previewCam
 
     /** Screen position (px, relative to the map view) of a coordinate. */
-    fun project(lat: Double, lon: Double): Offset? = map?.projection?.toScreenLocation(LatLng(lat, lon))?.let { Offset(it.x, it.y) }
+    fun project(lat: Double, lon: Double): Offset? = map?.projection?.toScreenLocation(LatLng(lat, lon))?.let { Offset(it.x, it.y) } ?: previewProject(lat, lon)
     fun unproject(x: Float, y: Float): Pair<Double, Double>? = map?.projection?.fromScreenLocation(PointF(x, y))?.let { it.latitude to it.longitude }
     fun metersPerPixel(lat: Double): Double = map?.projection?.getMetersPerPixelAtLatitude(lat) ?: 1000.0
 
+    /** JSON of the style last requested. */
+    var styleJson: String? = null; private set
+
     fun setStyle(json: String, onLoaded: (Style) -> Unit = {}) {
         val m = map ?: return
+        styleJson = json
         ready = false
         m.setStyle(Style.Builder().fromJson(json)) { s -> style = s; installOverlay(s); ready = true; onLoaded(s) }
     }
@@ -160,7 +192,7 @@ fun FlightMap(
     onReady: (MapController) -> Unit = {},
 ) {
     val inspection = LocalInspectionMode.current || MapPreview.enabled
-    if (inspection) { MapPlaceholder(initial, modifier); return }
+    if (inspection) { MapPlaceholder(controller, initial, modifier); return }
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val styleState by rememberUpdatedState(styleJson)
@@ -206,6 +238,9 @@ fun FlightMap(
                 setAttributionMargins(24, 0, 0, 24)
             }
             m.addOnCameraMoveListener { controller.cameraTick++ }
+            m.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) controller.onUserGesture?.invoke()
+            }
             m.addOnCameraIdleListener { controller.cameraTick++ }
             controller.setStyle(styleState) { ready(controller) }
         }
@@ -217,10 +252,13 @@ fun FlightMap(
 object MapPreview { @Volatile var enabled = false }
 
 @Composable
-private fun MapPlaceholder(c: Cam, modifier: Modifier) {
+private fun MapPlaceholder(controller: MapController, initial: Cam, modifier: Modifier) {
     val map = rememberAsset("img/world_light.png")
     Box(modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
+            if (controller.previewSizePx == null) { controller.previewSizePx = size.width to size.height; controller.previewDensity = density; controller.previewCam = controller.previewCam ?: initial; controller.cameraTick++ }
+            controller.cameraTick.hashCode()
+            val c = controller.previewCam ?: initial
             drawRect(Color(0xFF0E0E10))
             val img = map ?: return@Canvas
             // zoom the bundled map around the camera target

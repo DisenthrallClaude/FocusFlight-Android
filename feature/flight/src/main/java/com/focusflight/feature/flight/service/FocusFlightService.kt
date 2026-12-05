@@ -56,7 +56,7 @@ class FocusFlightService : Service() {
             if (a == null) { stopSelf(); return }
             if (a.isDone()) { landed(); return }
             notifyProgress()
-            handler.postDelayed(this, 15_000)
+            handler.postDelayed(this, if (a.speed > 1f) 2_000 else 15_000)
         }
     }
 
@@ -72,7 +72,10 @@ class FocusFlightService : Service() {
         when (intent?.action) {
             ACTION_PAUSE -> FlightSession.pause()
             ACTION_RESUME -> FlightSession.resume()
-            ACTION_END -> { onEndRequested?.invoke() ?: FlightSession.clear(); stopSelf(); return START_NOT_STICKY }
+            ACTION_END -> {
+                onEndRequested?.invoke() ?: com.focusflight.core.data.FlightRecorder.finish(this, com.focusflight.core.data.FlightStatus.CANCELED)
+                restoreDnd(); ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
+            }
         }
         val n = build()
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
@@ -115,10 +118,10 @@ class FocusFlightService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (a == null) return b.setContentTitle("FocusFlight").build()
         val bk = a.booking
-        val remainMs = a.remainingMs()
+        val remainMs = a.remainingWallMs()
         val remainKm = (bk.distanceKm * (1f - a.progress())).toInt()
         b.setContentTitle("${bk.from.iata} → ${bk.to.iata} · ${bk.to.city}")
-            .setContentText(if (a.paused) "Paused · ${remainMs / 60_000} min left" else "$remainKm km to go${bk.scenario?.let { " · $it" } ?: ""}")
+            .setContentText(if (a.paused) "Paused · ${a.remainingMs() / 60_000} min left" else "$remainKm km to go${bk.scenario?.let { " · $it" } ?: ""}")
             .setProgress(1000, (a.progress() * 1000).toInt(), false)
         if (!a.paused) {
             b.setUsesChronometer(true).setChronometerCountDown(true).setWhen(System.currentTimeMillis() + remainMs).setShowWhen(true)

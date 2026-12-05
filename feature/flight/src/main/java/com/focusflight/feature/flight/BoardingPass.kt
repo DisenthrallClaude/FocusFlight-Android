@@ -127,6 +127,9 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
         scope.launch { delay(950); onTorn() }
     }
 
+    LaunchedEffect(autoTear) {
+        if (autoTear && !checkedIn) { delay(2200); checkedIn = true; haptics.engage(); move.animateTo(1f, spring(0.82f, 140f)) }
+    }
     LaunchedEffect(autoTear, checkedIn) {
         if (autoTear && checkedIn && !released) {
             delay(900)

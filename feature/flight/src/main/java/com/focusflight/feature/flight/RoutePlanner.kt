@@ -100,7 +100,7 @@ private const val MAX_MIN = 240
  * Shuffle picks a random reachable airport, search finds any airport by IATA / city / name.
  */
 @Composable
-fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -> Unit, initialMinutes: Int = 30) {
+fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -> Unit, initialMinutes: Int = 30, autopilot: Boolean = false) {
     val graph = LocalAppGraph.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -115,6 +115,14 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
     val targetKm = Geo.kmFor(minutes)
     val ringKm by animateFloatAsState(targetKm.toFloat(), spring(0.9f, 120f), label = "ring")
     BackHandler { if (searching) searching = false else onBack() }
+    LaunchedEffect(autopilot) {
+        if (!autopilot) return@LaunchedEffect
+        kotlinx.coroutines.delay(3200)
+        val d = selected ?: list.firstOrNull()?.first ?: return@LaunchedEffect
+        val km = Geo.distanceKm(origin.lat, origin.lon, d.lat, d.lon)
+        haptics.engage()
+        onStart(Booking(origin, d, Geo.minutesFor(km).coerceAtLeast(1), km.roundToInt()))
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF111113))) {
         val ds = LocalDesignScale.current

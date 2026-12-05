@@ -23,12 +23,16 @@ data class ActiveFlight(
     val startedAt: Long,
     val pausedAccumMs: Long = 0,
     val pausedAt: Long? = null,
+    /** Clock multiplier: 1 for real flights; the demo autopilot (screen recording) flies faster. */
+    val speed: Float = 1f,
 ) {
     val totalMs: Long get() = booking.minutes * 60_000L
     fun elapsedMs(now: Long = System.currentTimeMillis()): Long =
-        (now - startedAt - pausedAccumMs - (pausedAt?.let { now - it } ?: 0L)).coerceIn(0L, totalMs)
+        ((now - startedAt - pausedAccumMs - (pausedAt?.let { now - it } ?: 0L)) * speed).toLong().coerceIn(0L, totalMs)
     fun progress(now: Long = System.currentTimeMillis()): Float = (elapsedMs(now).toFloat() / totalMs).coerceIn(0f, 1f)
     fun remainingMs(now: Long = System.currentTimeMillis()): Long = totalMs - elapsedMs(now)
+    /** Wall-clock time left (what a notification chronometer should count down). */
+    fun remainingWallMs(now: Long = System.currentTimeMillis()): Long = (remainingMs(now) / speed).toLong()
     val paused: Boolean get() = pausedAt != null
     fun isDone(now: Long = System.currentTimeMillis()) = elapsedMs(now) >= totalMs
 }
@@ -48,7 +52,7 @@ object FlightSession {
         _active.value = load()
     }
 
-    fun start(b: Booking, now: Long = System.currentTimeMillis()) = set(ActiveFlight(b, now))
+    fun start(b: Booking, now: Long = System.currentTimeMillis(), speed: Float = 1f) = set(ActiveFlight(b, now, speed = speed))
     fun pause(now: Long = System.currentTimeMillis()) { _active.value?.takeIf { !it.paused }?.let { set(it.copy(pausedAt = now)) } }
     fun resume(now: Long = System.currentTimeMillis()) {
         _active.value?.let { a -> a.pausedAt?.let { p -> set(a.copy(pausedAt = null, pausedAccumMs = a.pausedAccumMs + (now - p))) } }
@@ -66,7 +70,7 @@ object FlightSession {
         val o = JSONObject()
             .put("from", ap(b.from)).put("to", ap(b.to)).put("minutes", b.minutes).put("km", b.distanceKm)
             .put("seat", b.seat).put("cabin", b.cabin.name).put("scenario", b.scenario ?: "")
-            .put("startedAt", a.startedAt).put("pausedAccum", a.pausedAccumMs).put("pausedAt", a.pausedAt ?: -1L)
+            .put("startedAt", a.startedAt).put("pausedAccum", a.pausedAccumMs).put("pausedAt", a.pausedAt ?: -1L).put("speed", a.speed.toDouble())
         p.edit().putString("active", o.toString()).apply()
     }
 
@@ -79,7 +83,7 @@ object FlightSession {
             o.getString("scenario").ifBlank { null },
         )
         val pa = o.getLong("pausedAt")
-        ActiveFlight(b, o.getLong("startedAt"), o.getLong("pausedAccum"), if (pa < 0) null else pa)
+        ActiveFlight(b, o.getLong("startedAt"), o.getLong("pausedAccum"), if (pa < 0) null else pa, o.optDouble("speed", 1.0).toFloat())
     }.getOrNull()
 
     private fun ap(a: Airport) = JSONObject().put("i", a.iata).put("n", a.name).put("c", a.city).put("k", a.country).put("la", a.lat).put("lo", a.lon)

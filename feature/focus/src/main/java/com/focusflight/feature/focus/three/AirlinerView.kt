@@ -71,10 +71,10 @@ data class AirlinerPose(
  * view itself stays transparent. Falls back to a high-quality pre-rendered top view.
  */
 @Composable
-fun AirlinerView(pose: () -> AirlinerPose, modifier: Modifier = Modifier, shadowOffset: () -> Offset = { Offset(0.035f, 0.05f) }) {
+fun AirlinerView(pose: () -> AirlinerPose, modifier: Modifier = Modifier, shadowOffset: () -> Offset = { Offset(0.035f, 0.05f) }, shadowAlpha: () -> Float = { 1f }) {
     val ctx = LocalContext.current
     val inspection = LocalInspectionMode.current
-    var useFilament by remember { mutableStateOf<Boolean?>(if (inspection) false else FilamentSupport.available) }
+    var useFilament by remember { mutableStateOf<Boolean?>(if (inspection || FilamentSupport.disabledForTests) false else FilamentSupport.available) }
     LaunchedEffect(Unit) { if (useFilament == null) useFilament = withContext(Dispatchers.IO) { FilamentSupport.check(ctx) } }
     val poseState by rememberUpdatedState(pose)
     val shadow = rememberAsset("img/airliner_shadow.png")
@@ -85,7 +85,7 @@ fun AirlinerView(pose: () -> AirlinerPose, modifier: Modifier = Modifier, shadow
         Canvas(Modifier.fillMaxSize()) {
             val p = poseState()
             val s = shadow ?: return@Canvas
-            val k = ((p.elevation - 40f) / 50f).coerceIn(0f, 1f)
+            val k = ((p.elevation - 40f) / 50f).coerceIn(0f, 1f) * shadowAlpha().coerceIn(0f, 1f)
             if (k <= 0f) return@Canvas
             val spanPx = w * p.spanFrac
             // silhouette image: wingspan ≈ 432/552 of its width

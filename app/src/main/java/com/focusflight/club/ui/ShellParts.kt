@@ -1,0 +1,127 @@
+package com.focusflight.club.ui
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.focusflight.core.data.ActiveFlight
+import com.focusflight.core.data.AppIcon
+import com.focusflight.core.data.FlightStatus
+import com.focusflight.core.data.LocalAppGraph
+import com.focusflight.core.designsystem.FFColors
+import com.focusflight.core.designsystem.FFIcons
+import com.focusflight.core.designsystem.FFType
+import com.focusflight.core.designsystem.components.GlassIconButton
+import com.focusflight.core.designsystem.components.bottomInset
+import com.focusflight.core.designsystem.components.pressable
+import com.focusflight.core.designsystem.components.topInset
+import com.focusflight.core.designsystem.dsp
+import com.focusflight.core.designsystem.du
+import com.focusflight.core.designsystem.glass
+import com.focusflight.core.location.Place
+import com.focusflight.feature.focus.globe.GlobeRoute
+import com.focusflight.feature.focus.globe.GlobeStage
+import com.focusflight.feature.focus.globe.rememberGlobeState
+import kotlinx.coroutines.delay
+
+/** Pill shown on the home tabs while a flight is in the air; tap to return to the cockpit view. */
+@Composable
+fun InFlightBanner(a: ActiveFlight, modifier: Modifier, onClick: () -> Unit) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
+    val mins = ((a.remainingMs(now) + 59_999) / 60_000).toInt()
+    Row(
+        modifier.padding(top = topInset(10.du)).glass(corner = 16.du, tint = Color(0xFF2A2A2D), alpha = 0.92f)
+            .pressable(onClick = onClick).padding(horizontal = 12.du, vertical = 7.du),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.du).background(if (a.paused) Color(0xFF9A9A9E) else Color(0xFF7CFFA0), CircleShape))
+        Spacer(Modifier.width(7.du))
+        Icon(FFIcons.PlaneRight, null, tint = Color.White, modifier = Modifier.size(12.du))
+        Spacer(Modifier.width(6.du))
+        Text("${a.booking.from.iata} → ${a.booking.to.iata} · ${if (a.paused) "Paused" else "$mins min left"}", style = FFType.label(10.dsp, FontWeight.Medium), color = Color.White)
+    }
+}
+
+/** Full-screen interactive globe with every flown route (Archive "Explore in 3D", Stats globe). */
+@Composable
+fun GlobeScreen(place: Place, onBack: () -> Unit) {
+    val graph = LocalAppGraph.current
+    val flights by graph.flights.flights().collectAsState(initial = emptyList())
+    val visits by graph.flights.visits().collectAsState(initial = emptyList())
+    val state = rememberGlobeState(place.lat, place.lon)
+    BackHandler { onBack() }
+    Box(Modifier.fillMaxSize().background(FFColors.Space)) {
+        com.focusflight.core.designsystem.Starfield(Modifier.fillMaxSize())
+        GlobeStage(
+            state = state, interactive = true, visible = true, showPin = true,
+            routes = flights.map { GlobeRoute(it.from.lat, it.from.lon, it.to.lat, it.to.lon, it.status == FlightStatus.COMPLETED) },
+        )
+        Box(Modifier.fillMaxWidth().height(180.du).background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
+        Row(Modifier.padding(top = topInset(16.du), start = 18.du, end = 18.du), verticalAlignment = Alignment.CenterVertically) {
+            GlassIconButton(FFIcons.Back, onBack, contentDescription = "Back")
+            Spacer(Modifier.width(12.du))
+            Column {
+                Text("Your Globe", style = FFType.display(22.dsp), color = Color.White)
+                Text("Drag to spin · it returns home by itself", style = FFType.label(9.5.dsp), color = FFColors.Steel300)
+            }
+        }
+        val completed = flights.filter { it.status == FlightStatus.COMPLETED }
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset(26.du), start = 18.du, end = 18.du).fillMaxWidth()
+                .glass(corner = 18.du, tint = Color(0xFF222224), alpha = 0.9f).padding(16.du),
+        ) {
+            GlobeStat("Flights", "${completed.size}", Modifier.weight(1f))
+            GlobeStat("Airports", "${visits.size}", Modifier.weight(1f))
+            GlobeStat("Distance", "%,d km".format(completed.sumOf { it.distanceKm }), Modifier.weight(1.3f))
+            GlobeStat("Focus", "${completed.sumOf { it.focusedSeconds } / 3600}h ${(completed.sumOf { it.focusedSeconds } / 60) % 60}m", Modifier.weight(1.2f))
+        }
+    }
+}
+
+@Composable
+private fun GlobeStat(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, style = FFType.label(9.dsp), color = FFColors.Steel300)
+        Spacer(Modifier.height(3.du))
+        Text(value, style = FFType.label(14.dsp, FontWeight.SemiBold), color = Color.White, maxLines = 1)
+    }
+}
+
+/** Switches the launcher icon by enabling exactly one activity-alias. */
+object AppIconSwitcher {
+    fun apply(context: Context, icon: AppIcon) {
+        val pm = context.packageManager
+        AppIcon.entries.forEach { i ->
+            val cn = ComponentName(context.packageName, "com.focusflight.club" + i.alias)
+            val state = if (i == icon) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            runCatching { pm.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP) }
+        }
+    }
+}
