@@ -225,6 +225,7 @@ fun FlightLogFan(flights: List<Flight>, open: Boolean, onClose: () -> Unit, onOp
                 }
             }
         }
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
         val u = ds * density
         val folder = FolderBounds.rect
         val startX = if (folder.width > 0) folder.left + 26f * u else (wPx - TICKET_W * u) / 2
