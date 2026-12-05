@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         FlightSession.init(this)
+        com.focusflight.feature.flight.map.TileJsonCache.warm(this)
         val graph = AppGraph.get(this)
         demo = intent?.getBooleanExtra("demo", false) == true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

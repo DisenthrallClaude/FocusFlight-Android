@@ -12,6 +12,11 @@ enum class MapLook(val label: String) { Graphite("Graphite"), Silver("Silver"), 
 
 object MapStyles {
     private const val TILES = "https://tiles.openfreemap.org/planet"
+    /**
+     * Tile URL template resolved from OpenFreeMap's TileJSON (it carries a dated build path), cached
+     * by [TileJsonCache] so the first map of a session skips one round trip before tiles can load.
+     */
+    @Volatile var tileTemplate: String? = null
     private const val GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
     private const val DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 
@@ -86,7 +91,9 @@ object MapStyles {
             ))
         }
         val sources = obj(
-            "omt" to obj("type" to "vector", "url" to TILES),
+            "omt" to (tileTemplate?.let { t -> obj("type" to "vector", "tiles" to JSONArray().put(t), "minzoom" to 0, "maxzoom" to 14,
+                "attribution" to "<a href=\"https://openfreemap.org\">OpenFreeMap</a> © <a href=\"https://www.openmaptiles.org/\">OpenMapTiles</a> Data from <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>") }
+                ?: obj("type" to "vector", "url" to TILES)),
             "dem" to obj("type" to "raster-dem", "tiles" to JSONArray().put(DEM), "tileSize" to 256, "maxzoom" to 14, "encoding" to "terrarium"),
         )
         return obj("version" to 8, "name" to "FocusFlight ${look.label}", "glyphs" to GLYPHS, "sources" to sources, "layers" to layers).toString()
@@ -98,4 +105,20 @@ object MapStyles {
     private fun interp(z0: Number, v0: Number, z1: Number, v1: Number) = JSONArray().put("interpolate").put(JSONArray().put("exponential").put(1.4)).put(JSONArray().put("zoom")).put(z0).put(v0).put(z1).put(v1)
 
     private fun obj(vararg kv: Pair<String, Any>): JSONObject = JSONObject().apply { kv.forEach { (k, v) -> put(k, v) } }
+}
+
+/** Fetches and caches OpenFreeMap's TileJSON tile template (refreshed in the background each launch). */
+object TileJsonCache {
+    fun warm(context: android.content.Context) {
+        val sp = context.applicationContext.getSharedPreferences("ff_tiles", android.content.Context.MODE_PRIVATE)
+        sp.getString("template", null)?.let { MapStyles.tileTemplate = it }
+        Thread {
+            runCatching {
+                val c = (java.net.URL("https://tiles.openfreemap.org/planet").openConnection() as java.net.HttpURLConnection).apply { connectTimeout = 6000; readTimeout = 6000 }
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                val t = JSONObject(body).getJSONArray("tiles").getString(0)
+                if (t.contains("{z}")) { MapStyles.tileTemplate = t; sp.edit().putString("template", t).apply() }
+            }
+        }.apply { isDaemon = true; name = "ff-tilejson" }.start()
+    }
 }

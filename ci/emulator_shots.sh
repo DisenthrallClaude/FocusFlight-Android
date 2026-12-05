@@ -50,7 +50,7 @@ sleep 1
 adb shell am start -W -n $PKG/.MainActivity --ez demo true
 START=$(date +%s)
 i=0
-while [ $(( $(date +%s) - START )) -lt 150 ]; do
+while [ $(( $(date +%s) - START )) -lt 165 ]; do
   T=$(( $(date +%s) - START ))
   timeout 10 adb exec-out screencap -p > shots/flow/f_$(printf %03d $i)_t${T}s.png
   i=$((i+1))

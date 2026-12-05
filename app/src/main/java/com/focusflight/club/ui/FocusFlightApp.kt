@@ -136,7 +136,7 @@ fun FocusFlightApp(
         if (FlightSession.active.value != null) push(Dest.Journey(intro = false)) else push(Dest.Route)
     }
     fun board(b: Booking) {
-        FlightSession.start(b, speed = if (demo) 45f else 1f)
+        FlightSession.start(b, speed = if (demo) 30f else 1f)
         FocusFlightService.start(ctx, prefs.airplaneMode)
         stack.clear(); stack.add(Dest.Journey(intro = true))
     }

@@ -202,6 +202,7 @@ fun FlightMap(
         MapLibreBoot.ensure(ctx)
         val opts = MapLibreMapOptions.createFromAttributes(ctx)
             .textureMode(true)
+            .foregroundLoadColor(0xFF111113.toInt())
             .translucentTextureSurface(false)
             .localIdeographFontFamily("sans-serif")
             .camera(initial.toPosition())
