@@ -23,7 +23,13 @@ class FFHaptics(private val view: View, context: Context) {
         @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
+    companion object {
+        /** Global switch (Settings → Haptics). */
+        @Volatile var enabled = true
+    }
+
     private fun primitives(vararg p: Pair<Int, Float>, fallback: () -> Unit) {
+        if (!enabled) return
         val v = vibrator
         if (Build.VERSION.SDK_INT >= 30 && v != null && v.hasVibrator() &&
             v.areAllPrimitivesSupported(*p.map { it.first }.toIntArray())
@@ -57,6 +63,30 @@ class FFHaptics(private val view: View, context: Context) {
         val v = vibrator
         if (Build.VERSION.SDK_INT >= 29 && v != null) v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
         else view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    /** Paper tearing along the perforation: one tiny grain per notch. */
+    fun tear(strength: Float = 0.5f) = primitives(VibrationEffect.Composition.PRIMITIVE_LOW_TICK to strength.coerceIn(0.1f, 1f)) {
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    /** Detent on the duration ruler. */
+    fun detent(major: Boolean) = primitives((if (major) VibrationEffect.Composition.PRIMITIVE_TICK else VibrationEffect.Composition.PRIMITIVE_LOW_TICK) to (if (major) 0.8f else 0.4f)) {
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    /** Wheels leave / touch the runway. */
+    fun rumble() = primitives(
+        VibrationEffect.Composition.PRIMITIVE_THUD to 0.5f, VibrationEffect.Composition.PRIMITIVE_LOW_TICK to 0.6f,
+        VibrationEffect.Composition.PRIMITIVE_LOW_TICK to 0.5f, VibrationEffect.Composition.PRIMITIVE_LOW_TICK to 0.4f,
+    ) {
+        val v = vibrator
+        if (Build.VERSION.SDK_INT >= 26 && v != null) v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 30, 40, 25, 40, 20), intArrayOf(0, 160, 0, 120, 0, 90), -1))
+    }
+
+    /** Spring pop (folder fan, ticket expand). */
+    fun pop() = primitives(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE to 0.5f, VibrationEffect.Composition.PRIMITIVE_CLICK to 0.4f) {
+        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
 
     /** Globe settles on the home city. */

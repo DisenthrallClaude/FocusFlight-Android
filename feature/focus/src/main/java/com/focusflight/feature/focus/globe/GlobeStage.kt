@@ -36,6 +36,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalContext
+import com.focusflight.feature.focus.three.FilamentSupport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.focusflight.core.designsystem.LocalDesignScale
@@ -54,6 +58,14 @@ fun rememberGlobeState(homeLat: Double, homeLon: Double): GlobeState {
  * [interactive] false keeps it as a dimmed living backdrop (Stats tab), [visible] false parks the renderer.
  * [preview] replaces the Filament view (JVM screenshot tests / IDE preview) with a static render.
  */
+enum class GlobeBackend { Probing, Filament, Software }
+
+/**
+ * The 3D globe "stage": Filament render (or the CPU ray-cast fallback) + atmosphere/limb overlay +
+ * pulsing location pin + optional flown routes + gestures.
+ * [interactive] false keeps it as a dimmed living backdrop (Stats tab), [visible] false parks the renderer.
+ * [preview] replaces the renderer (JVM screenshot tests / IDE preview) with a static render.
+ */
 @Composable
 fun GlobeStage(
     state: GlobeState,
@@ -61,15 +73,26 @@ fun GlobeStage(
     interactive: Boolean = true,
     visible: Boolean = true,
     showPin: Boolean = true,
+    brightness: Float = 1f,
+    routes: List<GlobeRoute> = emptyList(),
     preview: (@Composable () -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     val inspection = LocalInspectionMode.current
+    val ctx = LocalContext.current
     var ready by remember { mutableStateOf(preview != null || inspection) }
     val fade = remember { Animatable(if (ready) 1f else 0f) }
     val scale = LocalDesignScale.current
     val visibleState by rememberUpdatedState(visible)
+    val brightState by rememberUpdatedState(brightness)
+    var backend by remember { mutableStateOf(FilamentSupport.available?.let { if (it) GlobeBackend.Filament else GlobeBackend.Software } ?: GlobeBackend.Probing) }
 
+    LaunchedEffect(Unit) {
+        if (backend == GlobeBackend.Probing) {
+            val ok = withContext(Dispatchers.IO) { FilamentSupport.check(ctx) }
+            backend = if (ok) GlobeBackend.Filament else GlobeBackend.Software
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) withFrameNanos { state.tick(it) }
     }
@@ -92,35 +115,59 @@ fun GlobeStage(
         val radius = GlobeMath.silhouetteRadius(w, h)
 
         // --- 3D globe ---
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { translationY = offsetPx; alpha = fade.value },
-        ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
             when {
-                preview != null -> preview()
+                preview != null -> Box(Modifier.fillMaxSize().graphicsLayer { translationY = offsetPx }) { preview() }
                 inspection -> Unit
-                else -> {
+                backend == GlobeBackend.Filament -> Box(Modifier.fillMaxSize().graphicsLayer { translationY = offsetPx }) {
                     var rendererRef by remember { mutableStateOf<GlobeRenderer?>(null) }
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            TextureView(ctx).also { tv ->
-                                val r = GlobeRenderer(ctx, tv, { state.renderLat to state.renderLon }, onFirstFrame = { ready = true })
-                                r.start()
-                                rendererRef = r
+                        factory = { c ->
+                            TextureView(c).also { tv ->
+                                try {
+                                    val r = GlobeRenderer(
+                                        c, tv, { state.renderLat to state.renderLon }, tint = { brightState },
+                                        onFirstFrame = { ready = true },
+                                        onFailure = { t -> FilamentSupport.fail(c, t); backend = GlobeBackend.Software },
+                                    )
+                                    r.start()
+                                    rendererRef = r
+                                } catch (t: Throwable) {
+                                    FilamentSupport.fail(c, t)
+                                    backend = GlobeBackend.Software
+                                }
                             }
                         },
                         update = { rendererRef?.paused = !visibleState },
                         onRelease = { rendererRef?.destroy(); rendererRef = null },
                     )
                 }
+                backend == GlobeBackend.Software -> if (visible) {
+                    SoftwareGlobe(
+                        orientation = { state.renderLat to state.renderLon },
+                        framing = { fw, fh -> Triple(fw / 2f, fh * GlobeMath.CENTER_Y, GlobeMath.silhouetteRadius(fw, fh)) },
+                        camDist = { fw, fh -> GlobeMath.cameraDistance(fw, fh) },
+                        resolution = 0.5f,
+                        brightness = { brightState * 1.05f },
+                        onFirstFrame = { ready = true },
+                    )
+                }
+                else -> Unit
             }
         }
 
         // --- atmosphere, limb darkening, rim light ---
         Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
             drawAtmosphere(Offset(w / 2f, cy), radius)
+        }
+
+        // --- flown routes (explore mode) ---
+        if (routes.isNotEmpty()) {
+            val dash = rememberInfiniteTransition(label = "dash").animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "d")
+            Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
+                for (r in routes) drawRoute(r, state.renderLat.toDouble(), state.renderLon.toDouble(), w, h, cy, scale * density, dash.value)
+            }
         }
 
         // --- location pin ---
@@ -162,6 +209,34 @@ fun GlobeStage(
                     }
                 },
             )
+        }
+    }
+}
+
+/** A flown route drawn on the globe in explore mode. */
+data class GlobeRoute(val fromLat: Double, val fromLon: Double, val toLat: Double, val toLon: Double, val completed: Boolean)
+
+private fun DrawScope.drawRoute(r: GlobeRoute, vLat: Double, vLon: Double, w: Float, h: Float, cy: Float, u: Float, dash: Float) {
+    val n = 48
+    val path = androidx.compose.ui.graphics.Path()
+    var started = false
+    for (i in 0..n) {
+        val f = i / n.toDouble()
+        val (la, lo) = com.focusflight.core.data.Geo.interpolate(r.fromLat, r.fromLon, r.toLat, r.toLon, f)
+        val p = GlobeMath.project(la, lo, vLat, vLon, w, h, cy)
+        if (p.facing <= 0.02f) { started = false; continue }
+        val o = Offset(p.x, p.y)
+        if (!started) { path.moveTo(o.x, o.y); started = true } else path.lineTo(o.x, o.y)
+    }
+    val col = if (r.completed) Color.White else Color.White.copy(alpha = 0.45f)
+    drawPath(path, col.copy(alpha = col.alpha * 0.25f), style = Stroke(5f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    drawPath(path, col, style = Stroke(1.6f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        pathEffect = if (r.completed) null else androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f * u, 5f * u), -dash * 11f * u)))
+    for ((la, lo) in listOf(r.fromLat to r.fromLon, r.toLat to r.toLon)) {
+        val p = GlobeMath.project(la, lo, vLat, vLon, w, h, cy)
+        if (p.facing > 0.02f) {
+            drawCircle(Color.Black, 4.2f * u, Offset(p.x, p.y))
+            drawCircle(Color.White, 2.6f * u, Offset(p.x, p.y))
         }
     }
 }

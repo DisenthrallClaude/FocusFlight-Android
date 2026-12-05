@@ -1,37 +1,129 @@
 package com.focusflight.core.data
 
-import kotlinx.coroutines.flow.Flow
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
-/*
- * Data layer contract. Phase 2 backs these with Room (FlightEntity / AirportEntity / ScenarioEntity)
- * and DataStore preferences; Phase 1 only fixes the shapes so feature modules can depend on them.
- */
-
-data class Airport(val iata: String, val city: String, val name: String, val lat: Double, val lon: Double)
-
-enum class FlightStatus { Scheduled, Boarding, InFlight, Completed, Canceled }
-
-data class Flight(
-    val id: Long,
-    val from: Airport,
-    val to: Airport,
-    val distanceKm: Int,
-    val plannedMinutes: Int,
-    val focusedMinutes: Int,
-    val seat: String?,
-    val cabin: String?,
-    val scenario: String?,
-    val status: FlightStatus,
-    val departedAtEpochMs: Long,
+/** Airport from the bundled OurAirports subset (public domain). */
+data class Airport(
+    val iata: String,
+    val name: String,
+    val city: String,
+    val country: String,
+    val lat: Double,
+    val lon: Double,
+    val size: Char = 'M',
 )
 
-interface FlightRepository {
-    fun flights(): Flow<List<Flight>>
-    fun focusMinutesByDay(days: Int): Flow<Map<Long, Int>>
-    suspend fun upsert(flight: Flight): Long
+enum class FlightStatus { COMPLETED, CANCELED }
+
+enum class Cabin(val label: String, val pitchDu: Float) {
+    Economy("Economy", 0f), Premium("Premium Economy", 0f), Business("Business", 0f), First("First", 0f)
 }
 
-interface AirportRepository {
-    /** Airports reachable within [radiusKm] of a point, nearest first (OurAirports subset, Phase 3). */
-    suspend fun near(lat: Double, lon: Double, radiusKm: Int): List<Airport>
+/** One focus session = one flight. */
+data class Flight(
+    val id: Long = 0,
+    val from: Airport,
+    val to: Airport,
+    val seat: String,
+    val cabin: String,
+    val plannedMinutes: Int,
+    val focusedSeconds: Int,
+    val distanceKm: Int,
+    val startedAt: Long,
+    val endedAt: Long,
+    val status: FlightStatus,
+    val scenario: String?,
+)
+
+data class AirportVisit(
+    val iata: String,
+    val city: String,
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    val visits: Int,
+    val firstVisit: Long,
+    val lastVisit: Long,
+)
+
+enum class AirplaneMode(val label: String) { NotSet("Not set"), On("On"), Off("Off") }
+
+enum class AppIcon(val label: String, val alias: String) {
+    Default("Default", ".LauncherDefault"), Silver("Silver", ".LauncherSilver"), Midnight("Midnight", ".LauncherMidnight")
+}
+
+enum class HomeMapStyle(val label: String, val brightness: Float, val contrast: Float) {
+    Terra("Terra", 1f, 1f), Graphite("Graphite", 0.72f, 0.9f), Silver("Silver", 1.22f, 1.05f)
+}
+
+enum class DistanceUnit(val label: String) { Km("Kilometers"), Mi("Miles") }
+
+data class Settings(
+    val haptics: Boolean = true,
+    val unit: DistanceUnit = DistanceUnit.Km,
+    val keepScreenOn: Boolean = true,
+    val sounds: Boolean = true,
+    val reduceMotion: Boolean = false,
+)
+
+data class Preferences(
+    val airplaneMode: AirplaneMode = AirplaneMode.NotSet,
+    val appIcon: AppIcon = AppIcon.Default,
+    val homeMapStyle: HomeMapStyle = HomeMapStyle.Terra,
+    val scenarios: List<String> = DEFAULT_SCENARIOS,
+    val settings: Settings = Settings(),
+) {
+    companion object {
+        val DEFAULT_SCENARIOS = listOf("阅读", "锻炼", "工作", "学习", "冥想", "创作", "专注")
+    }
+}
+
+object Geo {
+    const val EARTH_KM = 6371.0
+    /** Cruise speed used to turn distance into flight (focus) time: 322 km ≈ 30 min, as on the boards. */
+    const val KM_PER_MIN = 10.733
+
+    fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)
+        val dp = p2 - p1; val dl = Math.toRadians(lon2 - lon1)
+        val a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
+        return 2 * EARTH_KM * asin(sqrt(a.coerceIn(0.0, 1.0)))
+    }
+
+    fun minutesFor(km: Double): Int = (km / KM_PER_MIN).roundToInt().coerceAtLeast(1)
+    fun kmFor(minutes: Int): Double = minutes * KM_PER_MIN
+
+    fun bearing(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2); val dl = Math.toRadians(lon2 - lon1)
+        val y = sin(dl) * cos(p2)
+        val x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
+        return (Math.toDegrees(atan2(y, x)) + 360) % 360
+    }
+
+    /** Point at fraction [f] along the great circle. Returns (lat, lon). */
+    fun interpolate(lat1: Double, lon1: Double, lat2: Double, lon2: Double, f: Double): Pair<Double, Double> {
+        val p1 = Math.toRadians(lat1); val l1 = Math.toRadians(lon1)
+        val p2 = Math.toRadians(lat2); val l2 = Math.toRadians(lon2)
+        val d = distanceKm(lat1, lon1, lat2, lon2) / EARTH_KM
+        if (d < 1e-9) return lat1 to lon1
+        val a = sin((1 - f) * d) / sin(d); val b = sin(f * d) / sin(d)
+        val x = a * cos(p1) * cos(l1) + b * cos(p2) * cos(l2)
+        val y = a * cos(p1) * sin(l1) + b * cos(p2) * sin(l2)
+        val z = a * sin(p1) + b * sin(p2)
+        return Math.toDegrees(atan2(z, sqrt(x * x + y * y))) to Math.toDegrees(atan2(y, x))
+    }
+
+    /** Destination from a start point, bearing (deg) and distance (km). */
+    fun destination(lat: Double, lon: Double, bearingDeg: Double, km: Double): Pair<Double, Double> {
+        val d = km / EARTH_KM; val b = Math.toRadians(bearingDeg)
+        val p1 = Math.toRadians(lat); val l1 = Math.toRadians(lon)
+        val p2 = asin(sin(p1) * cos(d) + cos(p1) * sin(d) * cos(b))
+        val l2 = l1 + atan2(sin(b) * sin(d) * cos(p1), cos(d) - sin(p1) * sin(p2))
+        return Math.toDegrees(p2) to ((Math.toDegrees(l2) + 540) % 360 - 180)
+    }
 }

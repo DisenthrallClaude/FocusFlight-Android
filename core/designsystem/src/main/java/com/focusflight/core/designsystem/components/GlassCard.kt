@@ -5,12 +5,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.focusflight.core.designsystem.FFColors
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.glass
 
-/** Rounded frosted card used across Stats / Archive (corner 16 du, hairline inner stroke). */
+/** Frosted card used across Stats / Archive (corner 14 du, translucent graphite, hairline rim). */
 @Composable
-fun GlassCard(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.glass(corner = 16.du, tint = FFColors.Graphite800, alpha = 0.82f).padding(14.du), content = content)
+fun GlassCard(modifier: Modifier = Modifier, padding: Dp = 14.du, tint: Color = Color(0xFF2C2C2F), alpha: Float = 0.76f, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.glass(corner = 15.du, tint = tint, alpha = alpha).padding(padding), content = content)
 }

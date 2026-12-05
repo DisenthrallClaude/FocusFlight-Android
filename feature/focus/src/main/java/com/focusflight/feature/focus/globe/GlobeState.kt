@@ -33,6 +33,7 @@ class GlobeState(private val scope: CoroutineScope, homeLat: Double, homeLon: Do
     private val lon = Animatable((homeLon - 150.0).toFloat())
     private val lat = Animatable((homeLat + GlobeMath.PITCH_OFFSET + 22.0).toFloat())
     private val sway = Animatable(0f)
+    private val extra = Animatable(0f)
 
     /** Values sampled once per frame (read in draw phase / by the renderer). */
     var renderLon by mutableFloatStateOf(lon.value); private set
@@ -53,7 +54,7 @@ class GlobeState(private val scope: CoroutineScope, homeLat: Double, homeLon: Do
         val t = (frameNanos - startNanos) / 1e9
         val drift = (5.0 * sin(2 * PI * t / 46.0)).toFloat() * sway.value * (if (swayEnabled) 1f else 0f)
         renderLon = lon.value + drift
-        renderLat = lat.value + drift * 0.12f
+        renderLat = (lat.value + drift * 0.12f + extra.value).coerceIn(-85f, 85f)
     }
 
     fun intro() {
@@ -66,6 +67,11 @@ class GlobeState(private val scope: CoroutineScope, homeLat: Double, homeLon: Do
             onSettled?.invoke()
             sway.animateTo(1f, tween(4000))
         }
+    }
+
+    /** Extra pitch on top of the home view (Stats tilts the globe toward the pole). */
+    fun setExtraPitch(deg: Float) {
+        scope.launch { extra.animateTo(deg, tween(1600, easing = FFMotion.Cinematic)) }
     }
 
     fun setHome(newLat: Double, newLon: Double) {

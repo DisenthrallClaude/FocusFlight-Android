@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(project(":core:designsystem"))
     implementation(project(":core:location"))
+    implementation(project(":core:data"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     api(libs.filament.android)
     api(libs.filament.gltfio)

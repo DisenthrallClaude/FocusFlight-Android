@@ -12,8 +12,8 @@ android {
         applicationId = "com.focusflight.club"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-phase1"
+        versionCode = 3
+        versionName = "1.0.0-full"
     }
     buildTypes {
         release {
@@ -43,6 +43,7 @@ dependencies {
     implementation(project(":feature:focus"))
     implementation(project(":feature:stats"))
     implementation(project(":feature:archive"))
+    implementation(project(":feature:flight"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

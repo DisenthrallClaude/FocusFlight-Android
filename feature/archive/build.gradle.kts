@@ -28,4 +28,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.coroutines.android)
     implementation(project(":core:designsystem"))
+    implementation(project(":core:data"))
+    implementation(project(":feature:focus"))
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.activity.compose)
 }

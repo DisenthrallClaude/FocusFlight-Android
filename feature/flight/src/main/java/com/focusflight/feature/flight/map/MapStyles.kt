@@ -1,0 +1,101 @@
+package com.focusflight.feature.flight.map
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Key-less monochrome map styles over OpenFreeMap vector tiles (OpenMapTiles schema) with
+ * Terrarium DEM hillshade (AWS open data). Labels: English upper-case with the Chinese name below,
+ * CJK glyphs rendered locally by MapLibre (localIdeographFontFamily).
+ */
+enum class MapLook(val label: String) { Graphite("Graphite"), Silver("Silver"), Relief("Relief") }
+
+object MapStyles {
+    private const val TILES = "https://tiles.openfreemap.org/planet"
+    private const val GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
+    private const val DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+
+    private data class Palette(
+        val land: String, val water: String, val park: String, val road: String, val roadMajor: String,
+        val boundary: String, val building: String, val buildingTop: String, val label: String, val halo: String,
+        val shadeDark: String, val shadeLight: String, val shadeK: Double,
+    )
+
+    private fun palette(look: MapLook) = when (look) {
+        MapLook.Graphite -> Palette("#3B3B3D", "#0E0E10", "#3F3F41", "#4A4A4D", "#58585C", "#6A6A6E", "#4C4C50", "#5A5A5E", "#F2F2F4", "#1A1A1C", "#000000", "#5A5A5E", 0.35)
+        MapLook.Silver -> Palette("#8C8C90", "#3A3A3D", "#86868A", "#A2A2A6", "#B6B6BA", "#B0B0B4", "#9A9A9E", "#B4B4B8", "#141416", "#D8D8DC", "#2A2A2D", "#DCDCE0", 0.30)
+        MapLook.Relief -> Palette("#2E2E30", "#08080A", "#323234", "#3E3E41", "#4C4C50", "#5E5E62", "#434346", "#515155", "#EDEDEF", "#121214", "#000000", "#7A7A7E", 0.75)
+    }
+
+    /**
+     * @param buildings3d extrude buildings (P10 takeoff city); otherwise flat footprints.
+     * @param labels draw place labels (P11), off for P5 where Compose draws airport chips.
+     */
+    fun json(look: MapLook, buildings3d: Boolean = false, labels: Boolean = true, hillshade: Boolean = true): String {
+        val p = palette(look)
+        val layers = JSONArray()
+        layers.put(obj("id" to "bg", "type" to "background", "paint" to obj("background-color" to p.land)))
+        layers.put(layer("landcover", "fill", "landcover", obj("fill-color" to p.park, "fill-opacity" to 0.5)))
+        layers.put(layer("park", "fill", "park", obj("fill-color" to p.park, "fill-opacity" to 0.6)))
+        if (hillshade) layers.put(obj(
+            "id" to "hillshade", "type" to "hillshade", "source" to "dem",
+            "paint" to obj("hillshade-shadow-color" to p.shadeDark, "hillshade-highlight-color" to p.shadeLight,
+                "hillshade-accent-color" to p.shadeDark, "hillshade-exaggeration" to p.shadeK, "hillshade-illumination-direction" to 315),
+        ))
+        layers.put(layer("water", "fill", "water", obj("fill-color" to p.water, "fill-antialias" to true)))
+        layers.put(layer("waterway", "line", "waterway", obj("line-color" to p.water, "line-width" to interp(8, 0.5, 14, 2.5))))
+        layers.put(layer("aeroway", "fill", "aeroway", obj("fill-color" to p.roadMajor, "fill-opacity" to 0.8)).put("filter", JSONArray("[\"==\",[\"geometry-type\"],\"Polygon\"]")))
+        layers.put(layer("runway", "line", "aeroway", obj("line-color" to p.roadMajor, "line-width" to interp(10, 1, 15, 22)))
+            .put("filter", JSONArray("[\"in\",[\"get\",\"class\"],[\"literal\",[\"runway\",\"taxiway\"]]]")))
+        layers.put(layer("roads-minor", "line", "transportation", obj("line-color" to p.road, "line-width" to interp(10, 0.3, 16, 3.0)))
+            .put("filter", JSONArray("[\"in\",[\"get\",\"class\"],[\"literal\",[\"minor\",\"service\",\"tertiary\",\"secondary\"]]]")).put("minzoom", 10))
+        layers.put(layer("roads-major", "line", "transportation", obj("line-color" to p.roadMajor, "line-width" to interp(6, 0.4, 16, 5.0)))
+            .put("filter", JSONArray("[\"in\",[\"get\",\"class\"],[\"literal\",[\"motorway\",\"trunk\",\"primary\"]]]")))
+        layers.put(layer("boundary", "line", "boundary", obj("line-color" to p.boundary, "line-opacity" to 0.45, "line-width" to 0.8, "line-dasharray" to JSONArray("[3,2]")))
+            .put("filter", JSONArray("[\"<=\",[\"get\",\"admin_level\"],4]")))
+        if (buildings3d) {
+            layers.put(obj(
+                "id" to "buildings", "type" to "fill-extrusion", "source" to "omt", "source-layer" to "building", "minzoom" to 12,
+                "paint" to obj(
+                    "fill-extrusion-color" to JSONArray("[\"interpolate\",[\"linear\"],[\"coalesce\",[\"get\",\"render_height\"],10],0,\"${p.building}\",80,\"${p.buildingTop}\"]"),
+                    "fill-extrusion-height" to JSONArray("[\"max\",[\"coalesce\",[\"get\",\"render_height\"],0],8]"),
+                    "fill-extrusion-base" to JSONArray("[\"coalesce\",[\"get\",\"render_min_height\"],0]"),
+                    "fill-extrusion-opacity" to 0.92, "fill-extrusion-vertical-gradient" to true,
+                ),
+            ))
+        } else {
+            layers.put(layer("buildings", "fill", "building", obj("fill-color" to p.building, "fill-opacity" to 0.6)).put("minzoom", 13))
+        }
+        if (labels) {
+            val name = "[\"format\",[\"upcase\",[\"coalesce\",[\"get\",\"name:en\"],[\"get\",\"name_en\"],[\"get\",\"name:latin\"],[\"get\",\"name\"]]],{\"font-scale\":1.0}," +
+                "\"\\n\",{},[\"coalesce\",[\"get\",\"name:zh\"],[\"get\",\"name:zh-Hans\"],[\"get\",\"name\"]],{\"font-scale\":1.05}]"
+            layers.put(obj(
+                "id" to "places", "type" to "symbol", "source" to "omt", "source-layer" to "place",
+                "filter" to JSONArray("[\"in\",[\"get\",\"class\"],[\"literal\",[\"city\",\"town\",\"village\",\"suburb\",\"hamlet\"]]]"),
+                "layout" to obj(
+                    "text-field" to JSONArray(name), "text-font" to JSONArray("[\"Noto Sans Bold\"]"),
+                    "text-size" to interp(6, 11, 14, 15), "text-letter-spacing" to 0.12, "text-max-width" to 9, "text-line-height" to 1.15,
+                    "symbol-sort-key" to JSONArray("[\"coalesce\",[\"get\",\"rank\"],99]"),
+                ),
+                "paint" to obj("text-color" to p.label, "text-halo-color" to p.halo, "text-halo-width" to 1.2, "text-halo-blur" to 0.6),
+            ))
+            layers.put(obj(
+                "id" to "water-names", "type" to "symbol", "source" to "omt", "source-layer" to "water_name",
+                "layout" to obj("text-field" to JSONArray(name), "text-font" to JSONArray("[\"Noto Sans Bold\"]"), "text-size" to 12, "text-letter-spacing" to 0.12),
+                "paint" to obj("text-color" to p.label, "text-opacity" to 0.8, "text-halo-color" to p.halo, "text-halo-width" to 1),
+            ))
+        }
+        val sources = obj(
+            "omt" to obj("type" to "vector", "url" to TILES),
+            "dem" to obj("type" to "raster-dem", "tiles" to JSONArray().put(DEM), "tileSize" to 256, "maxzoom" to 14, "encoding" to "terrarium"),
+        )
+        return obj("version" to 8, "name" to "FocusFlight ${look.label}", "glyphs" to GLYPHS, "sources" to sources, "layers" to layers).toString()
+    }
+
+    private fun layer(id: String, type: String, sourceLayer: String, paint: JSONObject) =
+        obj("id" to id, "type" to type, "source" to "omt", "source-layer" to sourceLayer, "paint" to paint)
+
+    private fun interp(z0: Number, v0: Number, z1: Number, v1: Number) = JSONArray().put("interpolate").put(JSONArray().put("exponential").put(1.4)).put(JSONArray().put("zoom")).put(z0).put(v0).put(z1).put(v1)
+
+    private fun obj(vararg kv: Pair<String, Any>): JSONObject = JSONObject().apply { kv.forEach { (k, v) -> put(k, v) } }
+}
