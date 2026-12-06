@@ -139,7 +139,7 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
         }
         LaunchedEffect(cabin) { scroll.scrollTo(0); if (layout(cabin).rows.contains(seat.dropLast(1).toIntOrNull() ?: -1)) locate() }
 
-        SeatMap(lay, cabin, seat, scroll, Modifier.fillMaxSize().padding(top = topInset(95.du))) { s -> seat = s; haptics.select() }
+        SeatMap(lay, cabin, seat, scroll, Modifier.fillMaxSize().padding(top = topInset(95.du))) { s -> seat = s; haptics.select(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.SeatSelect) }
 
         // header
         Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1B1B1D), Color(0xFF1B1B1D), Color.Transparent))).padding(top = topInset(14.du), start = 17.du, end = 17.du).height(100.du)) {
@@ -189,7 +189,7 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
                 if (lay.flat) Text(tx("Lie-flat"), style = FFType.label(10.dsp, FontWeight.SemiBold), color = FFColors.Steel200, modifier = Modifier.padding(bottom = 5.du))
             }
             Spacer(Modifier.height(20.du))
-            GlassButton(tx("Continue"), { pickScenario = true; haptics.pop() }, height = 41.du)
+            GlassButton(tx("Continue"), { pickScenario = true; haptics.pop(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.SeatbeltClick) }, height = 41.du)
         }
 
         FFBottomSheet(pickScenario, { pickScenario = false }) {
@@ -251,6 +251,7 @@ private fun SeatMap(lay: CabinLayout, cabin: Cabin, selected: String, scroll: Sc
     LaunchedEffect(selected) { pop.snapTo(0.86f); pop.animateTo(1f, androidx.compose.animation.core.spring(0.45f, 520f)) }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val labelStyle = FFType.label(10.dsp).copy(color = Color(0xFF9A9A9E))
+    val tagStyle = FFType.label(9.5.dsp, FontWeight.SemiBold).copy(color = Color.White)
     val dsv = LocalDesignScale.current
     Box(modifier.clipToBounds().verticalScroll(scroll)) {
         Canvas(
@@ -294,7 +295,7 @@ private fun SeatMap(lay: CabinLayout, cabin: Cabin, selected: String, scroll: Sc
                 }
                 if (sel) {
                     // seat tag pinned under the seat's own rect
-                    val t = measurer.measure(sg.id, FFType.label(9.5.dsp, FontWeight.SemiBold).copy(color = Color.White))
+                    val t = measurer.measure(sg.id, tagStyle)
                     val tw = t.size.width + 22f * u; val th = t.size.height + 6f * u
                     val tl = Offset(rr.center.x - tw / 2, rr.bottom - th / 2)
                     drawRoundRect(Color(0xF0161618), tl, Size(tw, th), CornerRadius(th / 2))

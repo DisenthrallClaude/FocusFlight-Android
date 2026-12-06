@@ -225,6 +225,7 @@ internal fun CabinWindowFullscreen(
                         onDragEnd = {
                             val t = if (shade.value > 0.5f) 1f else 0f
                             if (t == 1f) haptics.engage() else haptics.tick()
+                            com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.WindowShade)
                             scope.launch { shade.animateTo(if (t == 1f) 0.96f else 0f, spring(0.7f, 300f)) }
                         },
                     ) { ch, dy -> ch.consume(); scope.launch { shade.snapTo((shade.value + dy / winH).coerceIn(0f, 0.96f)) } }

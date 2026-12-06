@@ -186,11 +186,11 @@ fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit)
             if (busy) return@pressable
             busy = true
             scope.launch {
-                haptics.pop(); FFAudio.play(Sfx.WaxSeal)
+                haptics.pop(); FFAudio.play(Sfx.Stamp, 0.6f, 1.25f)
                 seal.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
-                FFAudio.play(Sfx.EnvelopeOpen)
+                FFAudio.play(Sfx.LetterOpen)
                 flap.animateTo(1f, spring(0.7f, 160f))
-                FFAudio.play(Sfx.CardReveal)
+                FFAudio.play(Sfx.CardFlip)
                 card.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
                 delay(120)
                 onOpen()

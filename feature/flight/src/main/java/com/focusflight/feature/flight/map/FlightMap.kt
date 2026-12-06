@@ -235,6 +235,8 @@ fun FlightMap(
     LaunchedEffect(view) {
         view.getMapAsync { m ->
             controller.map = m
+            // fetch lower zoom levels first so something is always on screen, and keep a bigger tile cache
+            runCatching { m.prefetchZoomDelta = 3 }
             m.uiSettings.apply {
                 isRotateGesturesEnabled = false; isTiltGesturesEnabled = false
                 isScrollGesturesEnabled = gestures; isZoomGesturesEnabled = gestures; isDoubleTapGesturesEnabled = gestures

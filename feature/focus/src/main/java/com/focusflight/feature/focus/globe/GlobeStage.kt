@@ -207,6 +207,7 @@ fun GlobeStage(
                         val v = tracker.calculateVelocity()
                         val vx = if (abs(v.x) < 50f) 0f else v.x
                         val vy = if (abs(v.y) < 50f) 0f else v.y
+                        if (hypot(vx, vy) > 1800f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.GlobeSpin, (hypot(vx, vy) / 6000f).coerceIn(0.4f, 1f))
                         state.dragEnd(vx, vy, radius)
                     }
                 },

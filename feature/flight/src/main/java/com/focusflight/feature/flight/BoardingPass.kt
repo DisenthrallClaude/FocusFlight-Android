@@ -123,7 +123,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
     fun release() {
         if (released) return
         released = true
-        haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperRip)
+        haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperFall)
         scope.launch {
             // paper sheet: gravity against strong air drag, a leaf-like flutter about the long axis
             // that couples into sideways glide, spin that slowly dies out
@@ -146,14 +146,14 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
     }
 
     LaunchedEffect(autoTear) {
-        if (autoTear && !checkedIn) { delay(2200); checkedIn = true; haptics.engage(); move.animateTo(1f, spring(0.82f, 140f)) }
+        if (autoTear && !checkedIn) { delay(2200); checkedIn = true; haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.CardFlip); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Stamp, 0.7f); move.animateTo(1f, spring(0.82f, 140f)) }
     }
     LaunchedEffect(autoTear, checkedIn) {
         if (autoTear && checkedIn && !released) {
             delay(900)
             var last = 0f
             tear.animateTo(1f, tween(1500, easing = LinearEasing)) {
-                if (value - last > 0.06f) { last = value; haptics.tear(0.3f + value * 0.5f); if (!com.focusflight.core.designsystem.FFAudio.has(com.focusflight.core.designsystem.Sfx.PaperTear) || value < 0.07f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperTear, 0.35f + value * 0.5f, 0.9f + value * 0.3f) }
+                if (value - last > 0.06f) { last = value; haptics.tear(0.3f + value * 0.5f); if (!com.focusflight.core.designsystem.FFAudio.has(com.focusflight.core.designsystem.Sfx.PaperTear) || value < 0.07f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperTear) }
             }
             release()
         }
@@ -195,7 +195,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
                                         val f = (x / size.width).coerceIn(0f, 1f)
                                         if (f > tear.value) {
                                             scope.launch { tear.snapTo(f) }
-                                            if (f - lastTick > 0.05f) { lastTick = f; haptics.tear(0.25f + f * 0.6f); if (!com.focusflight.core.designsystem.FFAudio.has(com.focusflight.core.designsystem.Sfx.PaperTear) || f < 0.06f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperTear, 0.35f + f * 0.5f, 0.9f + f * 0.3f) }
+                                            if (f - lastTick > 0.05f) { lastTick = f; haptics.tear(0.25f + f * 0.6f); if (!com.focusflight.core.designsystem.FFAudio.has(com.focusflight.core.designsystem.Sfx.PaperTear) || f < 0.06f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperTear) }
                                         }
                                         if (f > 0.93f) release()
                                     }
@@ -211,7 +211,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
         if (!checkedIn) {
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset(24.5.du), start = 33.5.du, end = 33.5.du)) {
                 MetalButton(tx("Check in"), {
-                    checkedIn = true
+                    checkedIn = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.CardFlip); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Stamp, 0.7f)
                     scope.launch { move.animateTo(1f, spring(0.82f, 140f)) }
                 }, height = 52.5.du)
             }

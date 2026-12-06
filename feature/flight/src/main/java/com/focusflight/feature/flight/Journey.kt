@@ -215,9 +215,22 @@ fun FlightJourneyScreen(
         onDispose { view.keepScreenOn = false }
     }
     DisposableEffect(prefs.settings.ambience) {
-        if (prefs.settings.ambience) { com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Cabin); com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Engine) } else com.focusflight.core.designsystem.FFAudio.stopAllLoops()
-        onDispose { com.focusflight.core.designsystem.FFAudio.stopAllLoops() }
+        if (prefs.settings.ambience) { com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Cabin) } else com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Cabin)
+        onDispose { com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Cabin); com.focusflight.core.designsystem.FFAudio.stopStreams() }
     }
+
+    // ---- window ambience: wind through the clouds while the cabin window is open, rain when it rains outside ----
+    val raining = weather?.code?.let { it in 51..67 || it in 80..82 || it in 95..99 } == true
+    DisposableEffect(windowFull, portholeView, raining, prefs.settings.sounds) {
+        val open = windowFull && prefs.settings.sounds
+        if (open && portholeView != com.focusflight.core.data.PortholeView.City) com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Wind) else com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Wind)
+        if (open && raining) com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Rain) else com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Rain)
+        onDispose { com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Wind); com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Rain) }
+    }
+    // a soft reminder five minutes before landing (only on flights longer than 15 min)
+    val remindAt = remember(f.startedAt) { if (b.minutes > 15) (b.minutes - 5) / b.minutes.toFloat() else 2f }
+    var reminded by remember(f.startedAt) { mutableStateOf(f.progress() >= remindAt) }
+    LaunchedEffect(progress >= remindAt) { if (progress >= remindAt && !reminded && freezeAt == null) { reminded = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Reminder); haptics.tick() } }
 
     // ---- fullscreen: hide system bars ----
     DisposableEffect(fullscreen) {
@@ -243,7 +256,7 @@ fun FlightJourneyScreen(
             landK.snapTo(0f)
             landK.animateTo(1f, tween(4200, easing = LinearEasing))
             ending = Ending.Landed
-            haptics.pop(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Touchdown); delay(900); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Arrival)
+            haptics.pop(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Touchdown); delay(900); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.FocusComplete)
             if (demo) { delay(3800); onExit() }
         }
     }
@@ -267,10 +280,10 @@ fun FlightJourneyScreen(
             return Cam(c.first, c.second, z, 0.0, bearing)
         }
         // P9/P10 play over the stylised city; the real map waits underneath at the P11 follow camera
-        fun introCam(tt: Float): Cam = followCam(pos, course, ViewMode.Follow).let { c ->
-            val k = 1f - easeInOut((tt - Take.ROUTE_END) / (Take.END - Take.ROUTE_END))
-            c.copy(zoom = c.zoom + 1.1 * k, tilt = 0.0)
-        }
+        // round 3: while the city covers it, the map holds the exact P11 follow framing (same zoom level,
+        // no breathing) so its tiles are already loaded when the shot hands over — the old zoom-out made
+        // MapLibre cancel and re-request a whole zoom level at the reveal (grey map on slow GPUs/emulators)
+        fun introCam(tt: Float): Cam = followCam(pos, course, ViewMode.Follow).let { c -> c.copy(zoom = 12.6, tilt = 0.0) }
         fun landCam(k: Float): Cam {
             val from = landFrom ?: followCam(pos, course, mode)
             val to = Cam(b.to.lat, b.to.lon, 15.2, 58.0, routeCourse)

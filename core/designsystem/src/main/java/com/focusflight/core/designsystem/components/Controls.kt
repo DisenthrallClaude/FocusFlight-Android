@@ -245,7 +245,7 @@ fun FFSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier =
     Box(
         modifier.size(46.du, 28.du)
             .background(Brush.horizontalGradient(listOf(lerpC(Color(0xFF2A2A2D), FFColors.BrassLight, t), lerpC(Color(0xFF232326), FFColors.Brass, t))), CircleShape)
-            .pressable(scaleDown = 0.94f, role = Role.Switch) { com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Toggle); onChange(!checked) },
+            .pressable(scaleDown = 0.94f, role = Role.Switch) { com.focusflight.core.designsystem.FFAudio.play(if (checked) com.focusflight.core.designsystem.Sfx.ToggleOff else com.focusflight.core.designsystem.Sfx.ToggleOn); onChange(!checked) },
     ) {
         Box(
             Modifier.offset(x = (3 + 18 * t).du, y = 3.du).size(22.du)

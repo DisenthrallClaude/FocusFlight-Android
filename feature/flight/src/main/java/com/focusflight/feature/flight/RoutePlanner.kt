@@ -207,7 +207,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
         // bottom: ruler, cards, start
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = bottomInset(18.du))) {
             Box(Modifier.fillMaxWidth().height(160.du).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0111113))))) {
-                DurationRuler(minutes, { m -> if (m != minutes) { haptics.detent(m % 5 == 0); minutes = m; pinned = null } }, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(60.du))
+                DurationRuler(minutes, { m -> if (m != minutes) { haptics.detent(m % 5 == 0); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Tick, if (m % 5 == 0) 1f else 0.6f); minutes = m; pinned = null } }, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(60.du))
             }
             Spacer(Modifier.height(4.du))
             // where to: everywhere / home country / abroad

@@ -13,47 +13,56 @@ import java.util.concurrent.ConcurrentHashMap
  * every cue is audible even without the sound pack.
  */
 enum class Sfx(val gain: Float, vararg val files: String) {
-    Tap(0.35f, "ui_tap", "ui_click"),
-    Select(0.4f, "ui_select", "ui_tick", "ui_tap"),
-    Toggle(0.5f, "ui_toggle", "ui_switch"),
-    Confirm(0.6f, "ui_confirm", "ui_tap"),
-    Back(0.4f, "ui_back", "ui_tap"),
-    SheetOpen(0.45f, "ui_sheet_open", "sheet_open", "ui_swoosh"),
-    SheetClose(0.4f, "ui_sheet_close", "sheet_close", "ui_swoosh"),
-    Swipe(0.4f, "ui_swipe", "ui_swoosh"),
-    Error(0.55f, "ui_error", "ui_denied"),
-    Tick(0.25f, "ruler_tick", "ui_tick"),
-    TicketPrint(0.6f, "ticket_print", "printer"),
-    Stamp(0.7f, "stamp", "boarding_stamp", "passport_stamp"),
-    PaperTear(0.55f, "paper_tear", "tear_notch"),
-    PaperRip(0.8f, "paper_rip", "ticket_rip", "paper_tear"),
-    PaperFlutter(0.5f, "paper_flutter", "paper_fall"),
-    SeatSelect(0.5f, "seat_select", "seat_click", "ui_select"),
-    Chime(0.8f, "seatbelt_chime", "cabin_chime", "chime"),
-    Boarding(0.7f, "boarding_announce", "boarding_chime", "seatbelt_chime"),
-    EngineSpool(0.85f, "engine_spool", "engine_start"),
-    Takeoff(0.9f, "takeoff_roar", "takeoff", "engine_roar"),
-    GearUp(0.6f, "gear_up", "landing_gear"),
-    CloudWhoosh(0.5f, "cloud_whoosh", "wind_gust"),
-    Touchdown(0.8f, "landing_touchdown", "touchdown", "landing"),
-    Arrival(0.8f, "arrival_chime", "landing_chime", "seatbelt_chime"),
-    Pause(0.5f, "flight_pause", "pause"),
-    Resume(0.5f, "flight_resume", "resume"),
-    WindowShade(0.6f, "window_shade", "shade_slide"),
-    EnvelopeOpen(0.7f, "envelope_open", "letter_open", "paper_unfold"),
-    WaxSeal(0.75f, "wax_seal_break", "seal_crack", "wax_seal"),
-    CardReveal(0.7f, "card_reveal", "card_flip", "metal_card"),
-    Unlock(0.8f, "membership_unlock", "unlock", "success"),
-    Success(0.7f, "success", "ui_success"),
-    Download(0.5f, "download_done", "success"),
-    Notify(0.6f, "notification", "ui_notify"),
+    // UI
+    Tap(0.55f, "ui_tap"),
+    TapSoft(0.5f, "ui_tap_soft", "ui_tap"),
+    Select(0.6f, "map_select", "ui_tap"),
+    ToggleOn(0.7f, "ui_toggle_on"),
+    ToggleOff(0.7f, "ui_toggle_off"),
+    Confirm(0.75f, "ui_tap", "ui_success"),
+    Back(0.5f, "ui_tap_soft"),
+    Swipe(0.6f, "ui_swipe"),
+    PageFlip(0.7f, "ui_page_flip"),
+    FolderOpen(0.8f, "ui_folder_open"),
+    FolderClose(0.8f, "ui_folder_close"),
+    Error(0.7f, "ui_error"),
+    Success(0.8f, "ui_success"),
+    Tick(0.45f, "ruler_tick"),
+    MapSelect(0.75f, "map_select"),
+    GlobeSpin(0.6f, "globe_spin"),
+    // tickets
+    CardFlip(0.75f, "card_flip_metal"),
+    Stamp(0.85f, "stamp"),
+    PaperTear(0.9f, "paper_tear"),
+    PaperFall(0.8f, "paper_fall"),
+    LetterOpen(0.85f, "letter_open"),
+    // cabin / flight
+    SeatSelect(0.75f, "seat_select"),
+    SeatbeltClick(0.85f, "seatbelt_click"),
+    WindowShade(0.8f, "window_shade"),
+    Chime(0.85f, "cabin_chime"),
+    Boarding(0.85f, "boarding_announce_chime", "cabin_chime"),
+    DoorClose(0.85f, "door_close"),
+    EngineSpool(0.9f, "engine_spool"),
+    Takeoff(0.95f, "takeoff_roll"),
+    GearUp(0.75f, "landing_gear"),
+    Touchdown(0.9f, "touchdown"),
+    // focus / membership
+    FocusComplete(0.85f, "focus_complete"),
+    Pause(0.75f, "focus_pause"),
+    Resume(0.6f, "ui_toggle_on"),
+    Reminder(0.75f, "reminder_soft"),
+    Unlock(0.9f, "invite_unlock"),
+    ;
+    /** Long cues stream through MediaPlayer (SoundPool caps decoded sample size on some devices). */
+    val long: Boolean get() = this == EngineSpool || this == Takeoff || this == Touchdown || this == GearUp || this == FocusComplete
 }
 
-/** Looping beds (MediaPlayer). */
+/** Looping beds (MediaPlayer, sample-exact Ogg loops cross-faded offline). */
 enum class Loop(val gain: Float, vararg val files: String) {
-    Cabin(0.55f, "cabin_ambience_loop", "cabin_loop"),
-    Engine(0.45f, "engine_cruise_loop", "engine_loop", "engine_hum_loop"),
-    Rain(0.4f, "rain_window_loop", "rain_loop"),
+    Cabin(0.6f, "cabin_ambience_loop"),
+    Wind(0.45f, "wind_cloud_loop"),
+    Rain(0.5f, "rain_window_loop"),
 }
 
 object FFAudio {
@@ -92,27 +101,49 @@ object FFAudio {
     fun has(s: Sfx) = s.files.any { fileFor(it) != null }
 
     fun play(s: Sfx, gain: Float = 1f, rate: Float = 1f) {
-        if (!enabled) return
+        if (!enabled || volume <= 0.001f) return
         val now = SystemClock.uptimeMillis()
         if (now - (lastPlay[s] ?: 0L) < 40) return // de-bounce rapid repeats
         lastPlay[s] = now
         val sp = pool
         val id = s.files.firstNotNullOfOrNull { n -> ids[n]?.takeIf { it in loaded } }
         val v = (volume * s.gain * gain).coerceIn(0f, 1f)
+        if (s.long) { playStream(s, v); return }
         if (sp != null && id != null) { sp.play(id, v, v, 1, 0, rate.coerceIn(0.5f, 2f)); return }
         synth(s, gain)
     }
 
+    private val streams = java.util.Collections.synchronizedList(ArrayList<MediaPlayer>())
+
+    private fun playStream(s: Sfx, v: Float) {
+        val ctx = app ?: return
+        val f = s.files.firstNotNullOfOrNull { fileFor(it) } ?: return synth(s, 1f)
+        runCatching {
+            val mp = MediaPlayer()
+            ctx.assets.openFd("sfx/$f").use { fd -> mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }
+            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            mp.setVolume(v, v)
+            mp.setOnPreparedListener { it.start() }
+            mp.setOnCompletionListener { streams.remove(it); it.release() }
+            streams.add(mp)
+            mp.prepareAsync()
+        }
+    }
+
+    /** Stops long one-shots (e.g. leaving the takeoff before the roar ends). */
+    fun stopStreams() { synchronized(streams) { streams.forEach { runCatching { it.stop(); it.release() } }; streams.clear() } }
+
     private fun synth(s: Sfx, gain: Float) {
         FFSound.enabled = enabled
         when (s) {
-            Sfx.Chime, Sfx.Boarding, Sfx.Arrival, Sfx.Unlock -> FFSound.chime()
-            Sfx.PaperTear -> FFSound.tear(0.6f * gain)
-            Sfx.PaperRip, Sfx.WaxSeal -> FFSound.rip()
-            Sfx.Tap, Sfx.Select, Sfx.Toggle, Sfx.SeatSelect, Sfx.Tick, Sfx.Confirm -> FFSound.click(volume * s.gain * gain)
+            Sfx.Chime, Sfx.Boarding, Sfx.Unlock, Sfx.FocusComplete -> FFSound.chime()
+            Sfx.PaperTear -> FFSound.rip()
+            Sfx.Tap, Sfx.TapSoft, Sfx.Select, Sfx.ToggleOn, Sfx.ToggleOff, Sfx.SeatSelect, Sfx.Tick, Sfx.Confirm -> FFSound.click(volume * s.gain * gain)
             else -> Unit
         }
     }
+
+    fun isLooping(l: Loop) = loops.containsKey(l)
 
     fun startLoop(l: Loop) {
         if (!enabled) return
@@ -120,6 +151,7 @@ object FFAudio {
         if (loops.containsKey(l)) return
         val f = l.files.firstNotNullOfOrNull { fileFor(it) }
         if (f == null) { if (l == Loop.Cabin) { FFSound.ambienceEnabled = true; FFSound.startAmbience() }; return }
+        // fade in over 1.2 s so a bed never starts with a jump
         runCatching {
             val mp = MediaPlayer()
             ctx.assets.openFd("sfx/$f").use { fd -> mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }
@@ -127,14 +159,25 @@ object FFAudio {
             mp.isLooping = true
             val v = (volume * l.gain).coerceIn(0f, 1f)
             mp.setVolume(v, v)
-            mp.setOnPreparedListener { it.start() }
+            mp.setVolume(0f, 0f)
+            mp.setOnPreparedListener { p ->
+                p.start()
+                val h = android.os.Handler(android.os.Looper.getMainLooper())
+                for (i in 1..12) h.postDelayed({ if (loops[l] === p) runCatching { val k = v * i / 12f; p.setVolume(k, k) } }, i * 100L)
+            }
             mp.prepareAsync()
             loops[l] = mp
         }
     }
 
     fun stopLoop(l: Loop) {
-        loops.remove(l)?.let { runCatching { it.stop(); it.release() } }
+        loops.remove(l)?.let { mp ->
+            // short fade out, then release
+            val h = android.os.Handler(android.os.Looper.getMainLooper())
+            val v = (volume * l.gain).coerceIn(0f, 1f)
+            for (i in 1..6) h.postDelayed({ runCatching { val k = v * (6 - i) / 6f; mp.setVolume(k, k) } }, i * 60L)
+            h.postDelayed({ runCatching { mp.stop(); mp.release() } }, 420L)
+        }
         if (l == Loop.Cabin) FFSound.stopAmbience()
     }
 

@@ -128,7 +128,7 @@ fun FlightLogFolder(flights: List<Flight>, modifier: Modifier, open: Boolean, on
     LaunchedEffect(open) { if (!open) { breathe.snapTo(-1f); breathe.animateTo(0f, spring(0.45f, 300f)) } }
     Box(
         modifier.onGloballyPositioned { FolderBounds.rect = it.boundsInRoot() }
-            .pressable(scaleDown = 0.985f) { if (flights.isNotEmpty()) { haptics.pop(); onOpen() } },
+            .pressable(scaleDown = 0.985f) { if (flights.isNotEmpty()) { haptics.pop(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.FolderOpen); onOpen() } },
     ) {
         // back panel
         Canvas(Modifier.fillMaxSize()) {
@@ -207,7 +207,7 @@ fun FlightLogFan(flights: List<Flight>, open: Boolean, onClose: () -> Unit, onOp
     fun close() {
         if (closing) return
         closing = true
-        haptics.pop()
+        haptics.pop(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.FolderClose)
         scope.launch {
             page.animateTo(0f, spring(0.9f, 400f))
             progress.animateTo(0f, spring(dampingRatio = 0.95f, stiffness = 260f))
@@ -279,7 +279,7 @@ fun FlightLogFan(flights: List<Flight>, open: Boolean, onClose: () -> Unit, onOp
                             val v = when { raw < 0f -> raw * 0.35f; raw > maxP -> maxP + (raw - maxP) * 0.35f; else -> raw }
                             pageSnap(v)
                             val r = v.roundToInt()
-                            if (r != lastDetent) { lastDetent = r; haptics.detent(true) }
+                            if (r != lastDetent) { lastDetent = r; haptics.detent(true); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PageFlip, 0.7f) }
                         }
                     }
                     if (dragging) {
