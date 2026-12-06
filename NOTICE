@@ -1,0 +1,21 @@
+FocusFlight Club — third-party notices
+
+Interaction reference
+- The launch gate ("liquid-glass moon", app/src/main/java/com/focusflight/club/ui/MoonGate.kt) references the
+  interaction design of Appllama/liquid-glass-screens (https://github.com/Appllama/liquid-glass-screens,
+  GPL-3.0), Cookbook 2 "Astro" and docs/MOTION_SPEC.md: sphere-to-button travel, release rule, landing spring,
+  force-driven caustic, sky glow fade, blur-wipe copy and the vortex exit. Only the interaction and its published
+  motion parameters were referenced; no source code, shader code or artwork from that project is included.
+  The moon, sky, glass optics and all aviation stickers are original work.
+
+Data and imagery
+- Earth textures: NASA Blue Marble Next Generation and VIIRS Black Marble 2016 via NASA GIBS (public domain).
+- Elevation for the globe normal map: Mapzen/AWS Terrain Tiles (Terrarium) — SRTM, GMTED, ETOPO1 and others.
+- Borders and coastlines: Natural Earth (public domain).
+- Satellite map style: Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0), contains modified Copernicus Sentinel data.
+- Vector map tiles: OpenFreeMap / OpenMapTiles, © OpenStreetMap contributors (ODbL).
+- Airports: OurAirports (public domain). Weather: Open-Meteo.com (CC BY 4.0).
+- Sound effects: generated for FocusFlight (Doubao), bundled under app/src/main/assets/sfx.
+
+Fonts (SIL Open Font License 1.1, app/src/main/assets/licenses/OFL.txt)
+- Inter, Space Grotesk, Sora, Manrope, JetBrains Mono, Noto Sans SC (subset).

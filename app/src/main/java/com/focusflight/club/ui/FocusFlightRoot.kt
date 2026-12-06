@@ -1,5 +1,8 @@
 package com.focusflight.club.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.graphicsLayer
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,5 +47,13 @@ fun FocusFlightRoot(demo: Boolean = false) {
         // then follow the user: the city name / globe pin update when they move
         repo.updates().collect { place = it }
     }
-    FocusFlightApp(place = place, demo = demo, onApplyIcon = { AppIconSwitcher.apply(ctx, it) })
+    // round 3: the liquid-glass moon gate opens every cold start (skipped when a flight is already in the air)
+    var gate by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.focusflight.core.data.FlightSession.active.value == null) }
+    val gateK = androidx.compose.animation.core.animateFloatAsState(if (gate) 1f else 0f, androidx.compose.animation.core.tween(700), label = "gate")
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+        if (!gate || gateK.value < 1f) FocusFlightApp(place = place, demo = demo && !gate, onApplyIcon = { AppIconSwitcher.apply(ctx, it) })
+        if (gateK.value > 0.001f) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = gateK.value; val k = 1f + 0.06f * (1f - gateK.value); scaleX = k; scaleY = k }) {
+            MoonGate(onEnter = { gate = false }, autopilot = demo)
+        }
+    }
 }

@@ -284,3 +284,10 @@ half4 main(float2 fc) {
         RenderEffect.createRuntimeShaderEffect(sh, "content").asComposeRenderEffect()
     }.getOrNull()
 }
+
+/** Screenshot helper: a primary glass surface driven by an externally frozen [LiquidPress]. */
+object LiquidPreview {
+    fun Modifier.pressedSurface(p: LiquidPress): Modifier = this
+        .liquidLens(p)
+        .liquidGlassSurface(androidx.compose.ui.unit.Dp(28f), p, light = 1f, tint = Color(0xFFE9E9EE))
+}
