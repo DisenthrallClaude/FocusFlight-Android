@@ -1,5 +1,12 @@
 package com.focusflight.feature.flight
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.drawText
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+
 import com.focusflight.core.data.tx
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -48,6 +55,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -131,7 +139,7 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
         }
         LaunchedEffect(cabin) { scroll.scrollTo(0); if (layout(cabin).rows.contains(seat.dropLast(1).toIntOrNull() ?: -1)) locate() }
 
-        SeatMap(lay, seat, scroll, Modifier.fillMaxSize().padding(top = topInset(95.du))) { s -> seat = s; haptics.select() }
+        SeatMap(lay, cabin, seat, scroll, Modifier.fillMaxSize().padding(top = topInset(95.du))) { s -> seat = s; haptics.select() }
 
         // header
         Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1B1B1D), Color(0xFF1B1B1D), Color.Transparent))).padding(top = topInset(14.du), start = 17.du, end = 17.du).height(100.du)) {
@@ -210,70 +218,200 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
     }
 }
 
+/** One seat's exact footprint in design units (du) inside the scrolling map: drawing, outline and hit box share it. */
+private data class SeatGeo(val id: String, val rect: Rect, val col: Int, val row: Int)
+
+private fun seatGeometry(lay: CabinLayout, cabin: Cabin): List<SeatGeo> {
+    val k = lay.podScale.coerceAtMost(1.2f)
+    val out = ArrayList<SeatGeo>()
+    lay.rows.forEachIndexed { i, r ->
+        val y = 42f + i * lay.pitch * k
+        lay.cols.forEachIndexed { ci, (c, x) ->
+            val w = when (cabin) { Cabin.Economy -> 44f; Cabin.Premium -> 50f; Cabin.Business -> 58f; Cabin.First -> 82f }
+            val h = when (cabin) { Cabin.Economy -> 54f; Cabin.Premium -> 58f; Cabin.Business -> lay.pitch * k * 0.9f; Cabin.First -> lay.pitch * k * 0.9f }
+            out += SeatGeo("$r$c", Rect(x - w / 2, y + 2f, x + w / 2, y + 2f + h), ci, r)
+        }
+    }
+    return out
+}
+
+/**
+ * P8 seat map, drawn as vectors in one Canvas (round 3; the photo pods are gone): every seat is built
+ * from its own [SeatGeo] rect — shell, cushion, armrests, headrest, bed or suite walls — and the
+ * selection ring traces that same shape, so it sits exactly on every seat of every cabin. Taps are
+ * hit-tested against the same rects (with a small slop), never against image bounds.
+ */
 @Composable
-private fun SeatMap(lay: CabinLayout, selected: String, scroll: ScrollState, modifier: Modifier, onPick: (String) -> Unit) {
-    val podD = rememberAsset("img/seat_pod.jpg")
-    val podG = rememberAsset("img/seat_pod_r.jpg")
-    val podA = rememberAsset("img/seat_pod_a.jpg")
+private fun SeatMap(lay: CabinLayout, cabin: Cabin, selected: String, scroll: ScrollState, modifier: Modifier, onPick: (String) -> Unit) {
     val glow by rememberInfiniteTransition(label = "glow").animateFloat(0.55f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse), label = "g")
-    val k = lay.podScale
-    val rowsH = (lay.rows.last - lay.rows.first + 1) * lay.pitch * k.coerceAtMost(1.2f) + 230f
+    val k = lay.podScale.coerceAtMost(1.2f)
+    val rowsH = (lay.rows.last - lay.rows.first + 1) * lay.pitch * k + 230f
+    val seats = remember(lay, cabin) { seatGeometry(lay, cabin) }
+    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(selected) { pop.snapTo(0.86f); pop.animateTo(1f, androidx.compose.animation.core.spring(0.45f, 520f)) }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val labelStyle = FFType.label(10.dsp).copy(color = Color(0xFF9A9A9E))
+    val dsv = LocalDesignScale.current
     Box(modifier.clipToBounds().verticalScroll(scroll)) {
-        Box(Modifier.fillMaxWidth().height(rowsH.du)) {
-            // fuselage walls
-            val dsv = LocalDesignScale.current
-            Canvas(Modifier.fillMaxSize()) { drawFuselage(dsv * density) }
-            // column letters
-            lay.cols.forEach { (c, x) -> Text("$c", style = FFType.label(10.dsp), color = Color(0xFF9A9A9E), modifier = Modifier.offset(x = (x - 3).du, y = 18.du)) }
+        Canvas(
+            Modifier.fillMaxWidth().height(rowsH.du).pointerInput(seats) {
+                detectTapGestures { o ->
+                    val u = dsv * density
+                    val p = Offset(o.x / u, o.y / u)
+                    val hit = seats.firstOrNull { it.rect.inflate(3f).contains(p) && it.id !in lay.taken }
+                    if (hit != null) onPick(hit.id)
+                }
+            },
+        ) {
+            val u = dsv * density
+            drawFuselage(u)
+            lay.cols.forEach { (c, x) ->
+                val t = measurer.measure("$c", labelStyle)
+                drawText(t, topLeft = Offset(x * u - t.size.width / 2f, 18f * u))
+            }
             lay.rows.forEachIndexed { i, r ->
-                val y = 42f + i * lay.pitch * k.coerceAtMost(1.2f)
-                Text("$r", style = FFType.label(11.dsp), color = Color(0xFF9A9A9E), modifier = Modifier.offset(x = 30.du, y = (y + lay.pitch * 0.42f).du))
-                lay.cols.forEachIndexed { ci, (c, x) ->
-                    val id = "$r$c"
-                    val sel = id == selected
-                    val taken = id in lay.taken
-                    val img: ImageBitmap? = when (ci) { 0 -> podA; lay.cols.size - 1 -> podA; else -> if (x < 187.5f) podD else podG }
-                    val mirror = ci == lay.cols.size - 1
-                    val w = (if (ci == 0 || ci == lay.cols.size - 1) 55f else 47f) * k
-                    val h = 62f * k
-                    val press by animateFloatAsState(if (sel) 1f else 0f, tween(260), label = "sel$id")
-                    Box(
-                        Modifier.offset(x = (x - w / 2).du, y = y.du).size(w.du, h.du)
-                            .graphicsLayer { alpha = if (taken) 0.42f else 1f }
-                            .let { if (!taken) it.pressable(scaleDown = 0.95f) { onPick(id) } else it },
-                    ) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            img?.let { b ->
-                                if (mirror) scale(-1f, 1f) { drawImage(b, IntOffset.Zero, IntSize(b.width, b.height), IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.High) }
-                                else drawImage(b, IntOffset.Zero, IntSize(b.width, b.height), IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.High)
-                            }
-                            if (lay.flat) {
-                                // lie-flat: draw the bed surface over the seat cushion
-                                drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF2A2A2D), Color(0xFF1A1A1C))), Offset(size.width * 0.32f, size.height * 0.12f), Size(size.width * 0.36f, size.height * 0.78f), CornerRadius(6f * density))
-                                drawRoundRect(Color.White.copy(alpha = 0.06f), Offset(size.width * 0.32f, size.height * 0.12f), Size(size.width * 0.36f, size.height * 0.78f), CornerRadius(6f * density), style = Stroke(1f * density))
-                            }
-                            if (press > 0f) {
-                                val r = CornerRadius(9f * density)
-                                drawRoundRect(Color.White.copy(alpha = 0.10f * press * glow), cornerRadius = r, style = Stroke(10f * density))
-                                drawRoundRect(Color.White.copy(alpha = 0.35f * press * glow), cornerRadius = r, style = Stroke(4f * density))
-                                drawRoundRect(Color.White.copy(alpha = 0.95f * press), cornerRadius = r, style = Stroke(1.6f * density))
-                            }
-                        }
+                val y = 42f + i * lay.pitch * k
+                val t = measurer.measure("$r", labelStyle)
+                drawText(t, topLeft = Offset(33f * u - t.size.width / 2f, (y + lay.pitch * k * 0.36f) * u))
+            }
+            seats.forEach { sg ->
+                val taken = sg.id in lay.taken
+                val sel = sg.id == selected
+                val rr = Rect(sg.rect.left * u, sg.rect.top * u, sg.rect.right * u, sg.rect.bottom * u)
+                val scaleK = if (sel) pop.value else 1f
+                withTransform({ scale(scaleK, scaleK, rr.center) }) {
+                    when (cabin) {
+                        Cabin.Economy, Cabin.Premium -> drawSeat(rr, u, premium = cabin == Cabin.Premium, taken = taken, sel = sel)
+                        Cabin.Business -> drawPod(rr, u, mirror = sg.col % 2 == 1, taken = taken, sel = sel)
+                        Cabin.First -> drawSuite(rr, u, mirror = sg.col == lay.cols.size - 1, taken = taken, sel = sel)
                     }
                     if (sel) {
-                        Row(
-                            Modifier.offset(x = (x - 22f).du, y = (y + h - 9f).du).background(Color(0xFF161618).copy(alpha = 0.95f), CircleShape).padding(horizontal = 8.du, vertical = 3.du),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(3.du).background(Color.White, CircleShape))
-                            Spacer(Modifier.width(5.du))
-                            Text(id, style = FFType.label(9.5.dsp, FontWeight.Medium), color = Color.White)
-                        }
+                        val outline = seatOutline(rr, u, cabin)
+                        drawPath(outline, FFColors.Brass.copy(alpha = 0.16f * glow), style = Stroke(9f * u))
+                        drawPath(outline, FFColors.Brass.copy(alpha = 0.42f * glow), style = Stroke(3.6f * u))
+                        drawPath(outline, FFColors.BrassLight, style = Stroke(1.4f * u))
                     }
+                }
+                if (sel) {
+                    // seat tag pinned under the seat's own rect
+                    val t = measurer.measure(sg.id, FFType.label(9.5.dsp, FontWeight.SemiBold).copy(color = Color.White))
+                    val tw = t.size.width + 22f * u; val th = t.size.height + 6f * u
+                    val tl = Offset(rr.center.x - tw / 2, rr.bottom - th / 2)
+                    drawRoundRect(Color(0xF0161618), tl, Size(tw, th), CornerRadius(th / 2))
+                    drawRoundRect(FFColors.Brass.copy(alpha = 0.6f), tl, Size(tw, th), CornerRadius(th / 2), style = Stroke(0.8f * u))
+                    drawCircle(FFColors.Brass, 1.8f * u, Offset(tl.x + 8f * u, tl.y + th / 2))
+                    drawText(t, topLeft = Offset(tl.x + 14f * u, tl.y + 3f * u))
                 }
             }
         }
     }
+}
+
+/** The exact outline of a seat's shell (selection ring). */
+private fun seatOutline(r: Rect, u: Float, cabin: Cabin): Path = Path().apply {
+    val rad = when (cabin) { Cabin.Economy -> 9f; Cabin.Premium -> 10f; Cabin.Business -> 10f; Cabin.First -> 12f } * u
+    addRoundRect(RoundRect(r.inflate(1.5f * u), CornerRadius(rad)))
+}
+
+private val Leather = listOf(Color(0xFF3A3A3E), Color(0xFF2A2A2E), Color(0xFF1E1E21))
+private val Shell = listOf(Color(0xFF4A4A4F), Color(0xFF2C2C30))
+
+/** Economy / premium: top-down seat facing forward (up): shell, cushion, backrest, headrest, armrests. */
+private fun DrawScope.drawSeat(r: Rect, u: Float, premium: Boolean, taken: Boolean, sel: Boolean) {
+    val a = if (taken) 0.38f else 1f
+    val rad = (if (premium) 10f else 9f) * u
+    // soft contact shadow
+    drawRoundRect(Color.Black.copy(alpha = 0.45f * a), Offset(r.left + 1.5f * u, r.top + 3f * u), r.size, CornerRadius(rad))
+    // shell
+    drawRoundRect(Brush.verticalGradient(Shell.map { it.copy(alpha = a) }, r.top, r.bottom), r.topLeft, r.size, CornerRadius(rad))
+    drawRoundRect(Color.White.copy(alpha = 0.12f * a), r.topLeft, r.size, CornerRadius(rad), style = Stroke(0.8f * u))
+    // armrests
+    val arm = (if (premium) 6f else 5f) * u
+    for (x in listOf(r.left + 2f * u, r.right - 2f * u - arm)) {
+        drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFF55555A), Color(0xFF323236)).map { it.copy(alpha = a) }, x, x + arm), Offset(x, r.top + r.height * 0.18f), Size(arm, r.height * 0.7f), CornerRadius(arm / 2))
+    }
+    // cushion (front) and backrest (rear)
+    val inner = Rect(r.left + arm + 3.5f * u, r.top + 4f * u, r.right - arm - 3.5f * u, r.bottom - 4f * u)
+    val cushion = Rect(inner.left, inner.top, inner.right, inner.top + inner.height * 0.58f)
+    val back = Rect(inner.left, inner.top + inner.height * 0.62f, inner.right, inner.bottom)
+    val selTint = if (sel) FFColors.Brass.copy(alpha = 0.10f) else Color.Transparent
+    drawRoundRect(Brush.verticalGradient(Leather.map { it.copy(alpha = a) }, cushion.top, cushion.bottom), cushion.topLeft, cushion.size, CornerRadius(6f * u))
+    drawRoundRect(selTint, cushion.topLeft, cushion.size, CornerRadius(6f * u))
+    // stitched seam on the cushion
+    drawLine(Color.White.copy(alpha = 0.07f * a), Offset(cushion.left + 3f * u, cushion.top + cushion.height * 0.5f), Offset(cushion.right - 3f * u, cushion.top + cushion.height * 0.5f), 0.6f * u,
+        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2f * u, 1.6f * u)))
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF46464B), Color(0xFF2B2B2F)).map { it.copy(alpha = a) }, back.top, back.bottom), back.topLeft, back.size, CornerRadius(5f * u))
+    // headrest
+    val hw = inner.width * 0.62f
+    drawRoundRect(Color(0xFF58585E).copy(alpha = a), Offset(inner.center.x - hw / 2, back.bottom - 4.5f * u), Size(hw, 3.6f * u), CornerRadius(2f * u))
+    // top light
+    drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f * a), Color.Transparent), r.top, r.top + r.height * 0.4f), r.topLeft, r.size, CornerRadius(rad))
+}
+
+/** Business lie-flat pod: angled privacy shell, long bed, ottoman, console with reading light. */
+private fun DrawScope.drawPod(r: Rect, u: Float, mirror: Boolean, taken: Boolean, sel: Boolean) {
+    val a = if (taken) 0.38f else 1f
+    val rad = 10f * u
+    drawRoundRect(Color.Black.copy(alpha = 0.5f * a), Offset(r.left + 2f * u, r.top + 4f * u), r.size, CornerRadius(rad))
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF3F3F44), Color(0xFF26262A)).map { it.copy(alpha = a) }, r.top, r.bottom), r.topLeft, r.size, CornerRadius(rad))
+    drawRoundRect(Color.White.copy(alpha = 0.13f * a), r.topLeft, r.size, CornerRadius(rad), style = Stroke(0.9f * u))
+    // console wall on the aisle side
+    val cw = r.width * 0.24f
+    val cx = if (mirror) r.left + 3f * u else r.right - 3f * u - cw
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF55555B), Color(0xFF38383D)).map { it.copy(alpha = a) }, r.top, r.bottom), Offset(cx, r.top + 4f * u), Size(cw, r.height - 8f * u), CornerRadius(5f * u))
+    drawCircle(FFColors.Amber.copy(alpha = 0.75f * a), 1.7f * u, Offset(cx + cw / 2, r.top + 11f * u)) // reading light
+    drawCircle(FFColors.Amber.copy(alpha = 0.18f * a), 5f * u, Offset(cx + cw / 2, r.top + 11f * u))
+    drawRoundRect(Color(0xFF15161A).copy(alpha = a), Offset(cx + cw * 0.18f, r.top + r.height * 0.42f), Size(cw * 0.64f, r.height * 0.2f), CornerRadius(2f * u)) // remote / tray
+    // bed: seat back at the rear, flat surface running forward to the ottoman
+    val bx0 = if (mirror) cx + cw + 3f * u else r.left + 4f * u
+    val bx1 = if (mirror) r.right - 4f * u else cx - 3f * u
+    val bed = Rect(bx0, r.top + 6f * u, bx1, r.bottom - 5f * u)
+    drawRoundRect(Brush.verticalGradient(Leather.map { it.copy(alpha = a) }, bed.top, bed.bottom), bed.topLeft, bed.size, CornerRadius(7f * u))
+    if (sel) drawRoundRect(FFColors.Brass.copy(alpha = 0.10f), bed.topLeft, bed.size, CornerRadius(7f * u))
+    // ottoman (front) and pillow (rear)
+    drawRoundRect(Color(0xFF4C4C52).copy(alpha = a), Offset(bed.left + 3f * u, bed.top + 3f * u), Size(bed.width - 6f * u, bed.height * 0.16f), CornerRadius(4f * u))
+    drawRoundRect(Color(0xFFDADAD6).copy(alpha = 0.22f * a), Offset(bed.left + 4f * u, bed.bottom - bed.height * 0.17f), Size(bed.width - 8f * u, bed.height * 0.12f), CornerRadius(4f * u))
+    // quilted lines on the mattress
+    var yy = bed.top + bed.height * 0.28f
+    while (yy < bed.bottom - bed.height * 0.22f) { drawLine(Color.White.copy(alpha = 0.05f * a), Offset(bed.left + 3f * u, yy), Offset(bed.right - 3f * u, yy), 0.6f * u); yy += 7f * u }
+    drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f * a), Color.Transparent), r.top, r.top + r.height * 0.3f), r.topLeft, r.size, CornerRadius(rad))
+}
+
+/** First suite: enclosed walls with a sliding door gap, wide seat-bed, ottoman, monitor, brass trim. */
+private fun DrawScope.drawSuite(r: Rect, u: Float, mirror: Boolean, taken: Boolean, sel: Boolean) {
+    val a = if (taken) 0.38f else 1f
+    val rad = 12f * u
+    drawRoundRect(Color.Black.copy(alpha = 0.55f * a), Offset(r.left + 2f * u, r.top + 5f * u), r.size, CornerRadius(rad))
+    // floor of the suite
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF2D2D31), Color(0xFF1D1D20)).map { it.copy(alpha = a) }, r.top, r.bottom), r.topLeft, r.size, CornerRadius(rad))
+    // walls: 4 px thick, door gap on the aisle side
+    val wall = 4f * u
+    val wallBrush = Brush.verticalGradient(listOf(Color(0xFF6A6A70), Color(0xFF3E3E43)).map { it.copy(alpha = a) }, r.top, r.bottom)
+    drawRoundRect(wallBrush, r.topLeft, r.size, CornerRadius(rad), style = Stroke(wall))
+    val doorY0 = r.top + r.height * 0.55f; val doorY1 = r.top + r.height * 0.85f
+    val doorX = if (mirror) r.left else r.right
+    drawLine(Color(0xFF1D1D20).copy(alpha = a), Offset(doorX, doorY0), Offset(doorX, doorY1), wall * 1.6f)
+    // brass trim on the wall cap
+    drawRoundRect(FFColors.Brass.copy(alpha = 0.55f * a), Offset(r.left + wall / 2, r.top + wall / 2), Size(r.width - wall, r.height - wall), CornerRadius(rad - wall / 2), style = Stroke(0.7f * u))
+    // monitor on the forward wall
+    drawRoundRect(Color(0xFF0B0C0F).copy(alpha = a), Offset(r.left + r.width * 0.22f, r.top + wall + 1.5f * u), Size(r.width * 0.56f, 3.2f * u), CornerRadius(1.5f * u))
+    drawLine(FFColors.Cyan.copy(alpha = 0.35f * a), Offset(r.left + r.width * 0.25f, r.top + wall + 3f * u), Offset(r.left + r.width * 0.75f, r.top + wall + 3f * u), 0.6f * u)
+    // wide seat-bed + ottoman
+    val inner = Rect(r.left + wall + 5f * u, r.top + wall + 10f * u, r.right - wall - 5f * u, r.bottom - wall - 5f * u)
+    val bedX0 = if (mirror) inner.left + inner.width * 0.3f else inner.left
+    val bed = Rect(bedX0, inner.top + inner.height * 0.12f, bedX0 + inner.width * 0.7f, inner.bottom)
+    drawRoundRect(Brush.verticalGradient(Leather.map { it.copy(alpha = a) }, bed.top, bed.bottom), bed.topLeft, bed.size, CornerRadius(8f * u))
+    if (sel) drawRoundRect(FFColors.Brass.copy(alpha = 0.10f), bed.topLeft, bed.size, CornerRadius(8f * u))
+    drawRoundRect(Color(0xFFE4E2DC).copy(alpha = 0.22f * a), Offset(bed.left + 4f * u, bed.bottom - bed.height * 0.2f), Size(bed.width - 8f * u, bed.height * 0.13f), CornerRadius(4f * u))
+    var yy = bed.top + bed.height * 0.15f
+    while (yy < bed.bottom - bed.height * 0.25f) { drawLine(Color.White.copy(alpha = 0.05f * a), Offset(bed.left + 3f * u, yy), Offset(bed.right - 3f * u, yy), 0.6f * u); yy += 8f * u }
+    // side table with lamp + a small vase
+    val tx0 = if (mirror) inner.left else bed.right + 4f * u
+    val tw = inner.width * 0.3f - 4f * u
+    drawRoundRect(Color(0xFF4D4740).copy(alpha = a), Offset(tx0, inner.top + inner.height * 0.12f), Size(tw, inner.height * 0.42f), CornerRadius(4f * u))
+    drawCircle(FFColors.Amber.copy(alpha = 0.8f * a), 2f * u, Offset(tx0 + tw / 2, inner.top + inner.height * 0.22f))
+    drawCircle(FFColors.Amber.copy(alpha = 0.16f * a), 7f * u, Offset(tx0 + tw / 2, inner.top + inner.height * 0.22f))
+    drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.09f * a), Color.Transparent), r.top, r.top + r.height * 0.35f), r.topLeft, r.size, CornerRadius(rad))
 }
 
 private fun DrawScope.drawFuselage(u: Float) {

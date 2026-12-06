@@ -549,14 +549,31 @@ fun TearStub(b: Booking, tear: Float, released: Boolean, fall: StubFall, frameTi
                     if (phi in 1.0f..1.8f) shade += 0.12f
                 }
             } else if (released) {
-                // rigid fall about the stub centre, flutter = rotation about the long (x) axis
-                val lx = x - w / 2; val ly = (y - m) - (hTot - m) / 2
-                val ry = ly * cf; val rz = ly * sf
+                // round 3: the free stub stays paper — it keeps the curl of its torn edge, flexes along its
+                // length and twists at the corners as it flutters, and is lit per vertex from that shape
+                val lx = x - w / 2; val ly0 = (y - m) - (hTot - m) / 2
+                val v = (y - m).coerceAtLeast(0f) / (hTot - m)
+                val nx = 2f * lx / w; val ny = 2f * ly0 / (hTot - m)
+                val flex = sin(fall.flip * 1.7f + 0.6f)
+                val bendA = 11f * u * flex
+                val zBend = bendA * (1f - nx * nx)
+                val zTwist = 7f * u * nx * ny * sin(fall.flip * 1.3f + 1.1f)
+                val curl = (0.55f + 0.35f * (1f - x / w)) * kotlin.math.exp(-v * 3.4f) * (0.85f + 0.15f * cos(fall.flip * 2.1f))
+                val phi = curl * 1.9f
+                val rr = 9f * u
+                val ly = ly0 - rr * sin(phi) * 0.9f
+                val z = zBend + zTwist + rr * (1f - cos(phi))
+                // flutter = rotation about the long axis, then perspective
+                val ry = ly * cf - z * sf; val rz = ly * sf + z * cf
                 val pz = camD / (camD - rz)
                 val qx = lx * pz; val qy = ry * pz
                 px = w / 2 + fall.x + qx * cr - qy * sr
                 py = (hTot - m) / 2 + fall.y + qx * sr + qy * cr
-                shade = if (cf >= 0f) 0.62f + 0.38f * cf else 0.35f + 0.2f * (-cf)
+                // lighting: facing term, slope of the flex (key light top-left), curl darkening + crest highlight
+                val facing = if (cf >= 0f) 0.66f + 0.34f * cf else 0.34f + 0.22f * (-cf)
+                val slope = (-8f * lx / (w * w)) * bendA + 7f * u * ny * sin(fall.flip * 1.3f + 1.1f) * 2f / w
+                shade = facing + slope * 0.9f - 0.38f * (1 - cos(phi))
+                if (phi in 0.9f..1.6f) shade += 0.10f
             }
             verts[k * 2] = px; verts[k * 2 + 1] = py
             if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py

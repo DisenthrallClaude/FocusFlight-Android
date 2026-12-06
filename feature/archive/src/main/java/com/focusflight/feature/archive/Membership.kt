@@ -81,6 +81,7 @@ import com.focusflight.core.designsystem.components.FFBottomSheet
 import com.focusflight.core.designsystem.components.GlassButton
 import com.focusflight.core.designsystem.components.MetalButton
 import com.focusflight.core.designsystem.components.pressable
+import com.focusflight.core.designsystem.components.Toast
 import com.focusflight.core.designsystem.dsp
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.drawBrushedTitanium
@@ -468,7 +469,7 @@ fun MembershipPage(onBack: () -> Unit) {
                 else -> Spacer(Modifier.height(1.dp))
             }
         }
-        com.focusflight.core.designsystem.components.Toast(toast)
+        Toast(toast)
     }
 }
 
