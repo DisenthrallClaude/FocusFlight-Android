@@ -202,6 +202,8 @@ fun FlightMap(
         MapLibreBoot.ensure(ctx)
         val opts = MapLibreMapOptions.createFromAttributes(ctx)
             .textureMode(true)
+            // round-2: render at the panel's real density (some OEM builds report a lower default ratio → blurry tiles/labels)
+            .pixelRatio(ctx.resources.displayMetrics.density.coerceAtLeast(2f))
             .foregroundLoadColor(0xFF111113.toInt())
             .translucentTextureSurface(false)
             .localIdeographFontFamily("sans-serif")

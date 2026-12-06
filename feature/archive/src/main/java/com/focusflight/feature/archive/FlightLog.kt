@@ -10,7 +10,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -149,7 +152,7 @@ fun FlightLogFolder(flights: List<Flight>, modifier: Modifier, open: Boolean, on
             )
         }
         if (flights.isEmpty()) {
-            Text("No tickets yet", style = FFType.label(11.dsp), color = FFColors.Steel400, modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.du))
+            Text(tx("No tickets yet"), style = FFType.label(11.dsp), color = FFColors.Steel400, modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.du))
         }
         // front flap with tab
         val ds = LocalDesignScale.current
@@ -171,8 +174,8 @@ fun FlightLogFolder(flights: List<Flight>, modifier: Modifier, open: Boolean, on
         }
         // embossed label
         val label = FFType.display(22.dsp).copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 0.03.em)
-        Text("FLIGHT LOG", style = label, color = Color.White.copy(alpha = 0.05f), modifier = Modifier.align(Alignment.TopStart).offset(x = 26.du, y = 212.du).zIndex(6f))
-        Text("FLIGHT LOG", style = label, color = Color(0xFF1B1B1D), modifier = Modifier.align(Alignment.TopStart).offset(x = 25.4.du, y = 211.2.du).zIndex(6f))
+        Text(tx("FLIGHT LOG"), style = label, color = Color.White.copy(alpha = 0.05f), modifier = Modifier.align(Alignment.TopStart).offset(x = 26.du, y = 212.du).zIndex(6f))
+        Text(tx("FLIGHT LOG"), style = label, color = Color(0xFF1B1B1D), modifier = Modifier.align(Alignment.TopStart).offset(x = 25.4.du, y = 211.2.du).zIndex(6f))
     }
 }
 
@@ -187,6 +190,10 @@ fun FlightLogFan(flights: List<Flight>, open: Boolean, onClose: () -> Unit, onOp
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
     val page = remember { Animatable(0f) }
+    var settleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val pageScope = rememberCoroutineScope()
+    // synchronous snap for drag frames: start the snap undispatched so the value is set before the next frame
+    fun pageSnap(v: Float) { pageScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { page.snapTo(v) } }
     var closing by remember { mutableStateOf(false) }
     val list = flights.take(12)
     LaunchedEffect(open) {
@@ -222,7 +229,7 @@ fun FlightLogFan(flights: List<Flight>, open: Boolean, onClose: () -> Unit, onOp
                 GlassIconButton(FFIcons.Close, { close() }, contentDescription = "Close flight log")
                 Spacer(Modifier.width(12.du))
                 Column {
-                    Text("Flight Log", style = FFType.display(22.dsp), color = FFColors.White)
+                    Text(tx("Flight Log"), style = FFType.display(22.dsp), color = FFColors.White)
                     Text("${flights.size} tickets · swipe to browse", style = FFType.label(10.dsp), color = FFColors.Steel300)
                 }
             }
@@ -235,20 +242,60 @@ fun FlightLogFan(flights: List<Flight>, open: Boolean, onClose: () -> Unit, onOp
         val endX = (wPx - TICKET_W * u) / 2
         val endY = hPx * 0.40f - TICKET_H * u / 2
         Box(
+            // Round-2 swipe: one gesture loop that claims a horizontal drag on the Initial pass (before the
+            // ticket's clickable or any parent scroll sees it) with a reduced slop, moves the carousel 1:1
+            // with the finger (no coroutine per move event), and settles by velocity + distance: a flick
+            // > 380 px/s or a drag past 16 % of a page turns it, carrying the finger's velocity into the spring.
             Modifier.fillMaxSize().pointerInput(list.size) {
-                var acc = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { acc = page.value },
-                    onDragEnd = {
-                        val target = page.value.roundToInt().coerceIn(0, (list.size - 1).coerceAtLeast(0))
-                        scope.launch { page.animateTo(target.toFloat(), spring(0.78f, Spring.StiffnessMediumLow)) }
-                    },
-                ) { change, dx ->
-                    change.consume()
-                    val before = page.value.roundToInt()
-                    acc = (acc - dx / (wPx * 0.62f)).coerceIn(-0.35f, list.size - 1 + 0.35f)
-                    scope.launch { page.snapTo(acc) }
-                    if (acc.roundToInt() != before) haptics.detent(true)
+                val pageW = wPx * 0.74f
+                val maxP = (list.size - 1).coerceAtLeast(0).toFloat()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val tracker = VelocityTracker(); tracker.addPosition(down.uptimeMillis, down.position)
+                    val slop = viewConfiguration.touchSlop * 0.6f
+                    var total = Offset.Zero
+                    var dragging = false
+                    val startPage = page.value
+                    var origin = startPage
+                    var lastDetent = startPage.roundToInt()
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        tracker.addPosition(ch.uptimeMillis, ch.position)
+                        val d = ch.position - ch.previousPosition
+                        total += d
+                        if (!dragging && abs(total.x) > slop && abs(total.x) > abs(total.y) * 0.8f) {
+                            dragging = true
+                            settleJob?.cancel()
+                            origin = page.value + total.x / pageW // keep the slop distance, no jump
+                        }
+                        if (!dragging && abs(total.y) > viewConfiguration.touchSlop * 1.5f) break // vertical: let others have it
+                        if (dragging) {
+                            ch.consume()
+                            val raw = origin - total.x / pageW
+                            // rubber-band past the ends
+                            val v = when { raw < 0f -> raw * 0.35f; raw > maxP -> maxP + (raw - maxP) * 0.35f; else -> raw }
+                            pageSnap(v)
+                            val r = v.roundToInt()
+                            if (r != lastDetent) { lastDetent = r; haptics.detent(true) }
+                        }
+                    }
+                    if (dragging) {
+                        val vx = tracker.calculateVelocity().x
+                        val pv = -vx / pageW // pages per second
+                        val cur = page.value
+                        val base = startPage.roundToInt()
+                        val moved = cur - base
+                        val target = when {
+                            pv > 0.52f -> kotlin.math.ceil(cur - 0.02f)
+                            pv < -0.52f -> kotlin.math.floor(cur + 0.02f)
+                            moved > 0.16f -> (base + 1).toFloat()
+                            moved < -0.16f -> (base - 1).toFloat()
+                            else -> base.toFloat()
+                        }.coerceIn(0f, maxP)
+                        settleJob = scope.launch { page.animateTo(target, spring(0.8f, 420f), initialVelocity = pv) }
+                    }
                 }
             },
         ) {

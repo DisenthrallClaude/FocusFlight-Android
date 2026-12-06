@@ -116,7 +116,7 @@ fun StatsScreen(
         val a = active ?: return@remember stored
         val b = a.booking
         stored + Flight(
-            id = -1, from = b.from, to = b.to, seat = b.seat, cabin = b.cabin.label, plannedMinutes = b.minutes,
+            id = -1, from = b.from, to = b.to, seat = b.seat, cabin = b.cabin.en, plannedMinutes = b.minutes,
             focusedSeconds = (a.elapsedMs(clock) / 1000).toInt(), distanceKm = (b.distanceKm * a.progress(clock)).toInt(),
             startedAt = a.startedAt, endedAt = clock, status = com.focusflight.core.data.FlightStatus.COMPLETED, scenario = b.scenario,
         )
@@ -137,9 +137,9 @@ fun StatsScreen(
             Row(Modifier.fillMaxWidth().padding(end = 20.du), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 DatePill(day, range, open = calendarOpen) { calendarOpen = !calendarOpen; filterOpen = false }
                 Spacer(Modifier.width(8.5.du))
-                GlassIconButton(FFIcons.Pencil, { editOpen = true }, size = 37.5.du, iconSize = 17.du, contentDescription = "Edit records")
+                GlassIconButton(FFIcons.Pencil, { editOpen = true }, size = 37.5.du, iconSize = 17.du, contentDescription = tx("Edit records"))
                 Spacer(Modifier.width(8.5.du))
-                GlassIconButton(FFIcons.Sliders, { filterOpen = true }, size = 37.5.du, iconSize = 19.du, contentDescription = "Filter",
+                GlassIconButton(FFIcons.Sliders, { filterOpen = true }, size = 37.5.du, iconSize = 19.du, contentDescription = tx("Filter"),
                     selected = scenario != null || range != TimeRange.Day)
             }
             Spacer(Modifier.height(112.5.du))
@@ -198,7 +198,7 @@ private fun FocusTimeCard(flights: List<Flight>, day: Long, range: TimeRange, mo
     val scale = max(60, max(d0, d1)).toFloat()
     GlassCard(modifier, padding = 0.du) {
         Column(Modifier.padding(start = 14.6.du, end = 13.4.du, top = 13.6.du)) {
-            Text("Focus Time", style = FFType.label(13.3.dsp, FontWeight.Normal), color = CardTitle)
+            Text(tx("Focus Time"), style = FFType.label(13.3.dsp, FontWeight.Normal), color = CardTitle)
             Spacer(Modifier.height(7.du))
             Row(verticalAlignment = Alignment.Bottom) {
                 AnimatedNumber(total) { Text(it, style = FFType.mono(25.dsp, FontWeight.Bold), color = FFColors.White) }
@@ -254,7 +254,7 @@ private fun ScenariosCard(flights: List<Flight>, modifier: Modifier) {
     val sweep = remember { Animatable(0f) }
     LaunchedEffect(byScenario) { sweep.snapTo(0f); sweep.animateTo(1f, tween(1100, easing = FFMotion.Cinematic)) }
     GlassCard(modifier, padding = 0.du) {
-        Text("Scenarios", style = FFType.label(13.3.dsp, FontWeight.Normal), color = CardTitle, modifier = Modifier.padding(start = 14.6.du, top = 13.6.du))
+        Text(tx("Scenarios"), style = FFType.label(13.3.dsp, FontWeight.Normal), color = CardTitle, modifier = Modifier.padding(start = 14.6.du, top = 13.6.du))
         Box(Modifier.align(Alignment.TopStart).offset(x = 31.25.du, y = 41.6.du).size(100.du), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val sw = size.width * 0.092f
@@ -271,7 +271,7 @@ private fun ScenariosCard(flights: List<Flight>, modifier: Modifier) {
                 }
             }
             if (total <= 0f) {
-                Text("No Data", style = FFType.label(12.4.dsp, FontWeight.Normal), color = Color(0xFFC2C2C6))
+                Text(tx("No Data"), style = FFType.label(12.4.dsp, FontWeight.Normal), color = Color(0xFFC2C2C6))
             } else {
                 val top = byScenario.first()
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -317,7 +317,7 @@ private fun FlightsCard(flights: List<Flight>, modifier: Modifier, onGlobe: () -
             }
         }
         Column(Modifier.padding(start = 14.6.du, top = 13.6.du)) {
-            Text("Flights", style = FFType.label(13.3.dsp, FontWeight.Normal), color = CardTitle)
+            Text(tx("Flights"), style = FFType.label(13.3.dsp, FontWeight.Normal), color = CardTitle)
             Spacer(Modifier.height(4.du))
             AnimatedNumber(flights.size) { Text(it, style = FFType.mono(25.dsp, FontWeight.Bold), color = Color(0xFFE6E6E9)) }
         }
@@ -376,7 +376,7 @@ private fun CalendarPanel(selected: Long, flights: List<Flight>, onPick: (Long) 
             }
         }
         Spacer(Modifier.height(6.du))
-        Text("Today", style = FFType.label(11.dsp, FontWeight.Medium), color = FFColors.Silver100,
+        Text(tx("Today"), style = FFType.label(11.dsp, FontWeight.Medium), color = FFColors.Silver100,
             modifier = Modifier.align(Alignment.End).pressable { onPick(DayMath.startOfDay(today)) }.padding(6.du))
     }
 }
@@ -384,22 +384,22 @@ private fun CalendarPanel(selected: Long, flights: List<Flight>, onPick: (Long) 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterSheet(range: TimeRange, scenario: String?, scenarios: List<String>, onRange: (TimeRange) -> Unit, onScenario: (String?) -> Unit, onDone: () -> Unit) {
-    Text("Filter", style = FFType.display(20.dsp), color = FFColors.White)
+    Text(tx("Filter"), style = FFType.display(20.dsp), color = FFColors.White)
     Spacer(Modifier.height(16.du))
-    Text("TIME RANGE", style = FFType.label(9.dsp, FontWeight.SemiBold), color = FFColors.Steel400)
+    Text(tx("TIME RANGE"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = FFColors.Steel400)
     Spacer(Modifier.height(8.du))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.du), verticalArrangement = Arrangement.spacedBy(8.du)) {
         TimeRange.entries.forEach { r -> ChipToggle(r.label, r == range, { onRange(r) }) }
     }
     Spacer(Modifier.height(18.du))
-    Text("SCENARIO", style = FFType.label(9.dsp, FontWeight.SemiBold), color = FFColors.Steel400)
+    Text(tx("SCENARIO"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = FFColors.Steel400)
     Spacer(Modifier.height(8.du))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.du), verticalArrangement = Arrangement.spacedBy(8.du)) {
-        ChipToggle("All", scenario == null, { onScenario(null) })
+        ChipToggle(tx("All"), scenario == null, { onScenario(null) })
         scenarios.forEach { s -> ChipToggle(s, s == scenario, { onScenario(s) }, icon = FFIcons.scenarioIcon(s)) }
     }
     Spacer(Modifier.height(20.du))
-    com.focusflight.core.designsystem.components.MetalButton("Done", onDone, height = 48.du)
+    com.focusflight.core.designsystem.components.MetalButton(tx("Done"), onDone, height = 48.du)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -408,12 +408,12 @@ private fun EditSheet(flights: List<Flight>, scenarios: List<String>, onOpenFlig
     val graph = LocalAppGraph.current
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<Flight?>(null) }
-    Text("Edit records", style = FFType.display(20.dsp), color = FFColors.White)
+    Text(tx("Edit records"), style = FFType.display(20.dsp), color = FFColors.White)
     Spacer(Modifier.height(4.du))
-    Text("Tap a flight to change its scenario or status, or remove it.", style = FFType.label(10.5.dsp), color = FFColors.Steel300)
+    Text(tx("Tap a flight to change its scenario or status, or remove it."), style = FFType.label(10.5.dsp), color = FFColors.Steel300)
     Spacer(Modifier.height(12.du))
     if (flights.isEmpty()) {
-        Text("No flights yet.", style = FFType.label(12.dsp), color = FFColors.Steel300, modifier = Modifier.padding(vertical = 24.du))
+        Text(tx("No flights yet."), style = FFType.label(12.dsp), color = FFColors.Steel300, modifier = Modifier.padding(vertical = 24.du))
         return
     }
     LazyColumn(Modifier.fillMaxWidth().height(min(flights.size * 62, 330).du), verticalArrangement = Arrangement.spacedBy(8.du)) {
@@ -436,7 +436,7 @@ private fun EditSheet(flights: List<Flight>, scenarios: List<String>, onOpenFlig
                         Row(horizontalArrangement = Arrangement.spacedBy(8.du), verticalAlignment = Alignment.CenterVertically) {
                             val next = if (f.status == FlightStatus.COMPLETED) FlightStatus.CANCELED else FlightStatus.COMPLETED
                             ChipToggle("Mark ${next.name.lowercase()}", false, { scope.launch { graph.flights.update(f.copy(status = next)); editing = null } })
-                            ChipToggle("Details", false, { onOpenFlight(f.id) })
+                            ChipToggle(tx("Details"), false, { onOpenFlight(f.id) })
                             Spacer(Modifier.weight(1f))
                             GlassIconButton(FFIcons.Trash, { scope.launch { graph.flights.delete(f.id); editing = null } }, size = 34.du, iconSize = 16.du, tint = Color(0xFFE5484D), contentDescription = "Delete")
                         }

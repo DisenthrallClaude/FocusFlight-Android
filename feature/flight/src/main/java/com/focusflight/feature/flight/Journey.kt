@@ -149,6 +149,8 @@ fun FlightJourneyScreen(
     LaunchedEffect(prefs.flightMapLook) { MapLook.entries.firstOrNull { it.name == prefs.flightMapLook }?.let { look = it } }
     var fullscreen by remember { mutableStateOf(false) }
     var porthole by remember { mutableStateOf(openWindow != null) }
+    var windowFull by remember { mutableStateOf(openWindow != null) }
+    var windowOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
     var portholeView by remember { mutableStateOf(com.focusflight.core.data.PortholeView.Clouds) }
     LaunchedEffect(prefs.portholeView, openWindow) { portholeView = openWindow ?: prefs.portholeView }
     var dnd by remember { mutableStateOf(Dnd.isOn(ctx)) }
@@ -439,10 +441,10 @@ fun FlightJourneyScreen(
                 f = f, now = now, alpha = chromeA, mode = mode, dnd = dnd, porthole = porthole, weather = weather,
                 freezeProgress = freezeProgress,
                 onPause = { if (f.paused) FlightSession.resume() else FlightSession.pause(); haptics.select() },
-                onDnd = { val target = !dnd; if (Dnd.set(ctx, target)) { dnd = target; toast = if (target) "Airplane mode · Do Not Disturb on" else "Do Not Disturb off" } else toast = "Allow Do Not Disturb access for FocusFlight" },
+                onDnd = { val target = !dnd; if (Dnd.set(ctx, target)) { dnd = target; toast = if (target) tx("Airplane mode · Do Not Disturb on") else tx("Do Not Disturb off") } else toast = tx("Allow Do Not Disturb access for FocusFlight") },
                 onWindow = { porthole = !porthole },
                 onRoute = { mode = if (mode == ViewMode.Overview) ViewMode.Follow else ViewMode.Overview },
-                onCompass = { mode = when (mode) { ViewMode.Follow -> ViewMode.North; else -> ViewMode.Follow }; toast = if (mode == ViewMode.Follow) "Following the aircraft" else "North up" },
+                onCompass = { mode = when (mode) { ViewMode.Follow -> ViewMode.North; else -> ViewMode.Follow }; toast = if (mode == ViewMode.Follow) tx("Following the aircraft") else tx("North up") },
                 onMapStyle = {
                     val next = MapLook.entries[(look.ordinal + 1) % MapLook.entries.size]
                     look = next; toast = "Map · ${next.label}"
@@ -454,12 +456,16 @@ fun FlightJourneyScreen(
             if (mode == ViewMode.Overview) RouteOverviewCard(f, now, destWeather, chromeA, freezeProgress)
         }
         if (porthole && !fullscreen && !inIntro && ending == Ending.None) {
-            Porthole(view = portholeView, scene = city?.name ?: "harbor", course = course, now = now, weather = weather, alpha = chromeA, onToggle = {
-                val next = com.focusflight.core.data.PortholeView.entries[(portholeView.ordinal + 1) % com.focusflight.core.data.PortholeView.entries.size]
-                portholeView = next; haptics.select()
-                scope.launch { graph.prefs.update { it.copy(portholeView = next) } }
-            })
+            Porthole(view = portholeView, scene = city?.name ?: "harbor", course = course, now = now, weather = weather, alpha = chromeA * (1f - if (windowFull) 1f else 0f),
+                onCenter = { windowOrigin = it }, onToggle = { haptics.engage(); windowFull = true })
         }
+        // round-2: tapping the porthole dollies into a full-screen, realistic cabin window
+        CabinWindowFullscreen(
+            open = windowFull && porthole && ending == Ending.None, origin = windowOrigin, view = portholeView, scene = city?.name ?: "harbor",
+            course = course, now = now, weather = weather,
+            onView = { next -> portholeView = next; haptics.select(); scope.launch { graph.prefs.update { it.copy(portholeView = next) } } },
+            onClose = { haptics.tick(); windowFull = false },
+        )
         if (fullscreen) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { fullscreen = false })
 
         // paused sheet

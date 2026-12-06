@@ -75,6 +75,7 @@ import com.focusflight.core.designsystem.FFType
 import com.focusflight.core.designsystem.dsp
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.glass
+import com.focusflight.core.designsystem.liquidGlass
 import com.focusflight.core.designsystem.rememberHaptics
 import kotlin.random.Random
 
@@ -94,6 +95,7 @@ fun Modifier.pressable(
     }
     this
         .graphicsLayer { scaleX = k; scaleY = k }
+        .liquidGlass(src, enabled)
         .clickable(src, null, enabled = enabled, role = role) { haptics.select(); onClick() }
 }
 
@@ -196,6 +198,7 @@ fun MetalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
             .graphicsLayer { val k = 1f - 0.03f * p; scaleX = k; scaleY = k; alpha = if (enabled) 1f else 0.45f }
             .shadow((18 - 10 * p).dp, RoundedCornerShape(height / 2), ambientColor = Color.Black, spotColor = Color.Black)
             .linearMetal(sheen = { sheen }, pressed = { p })
+            .liquidGlass(src, enabled, strength = 0.8f)
             .clickable(src, null, enabled = enabled, role = Role.Button) { haptics.engage(); onClick() },
         contentAlignment = Alignment.Center,
     ) {

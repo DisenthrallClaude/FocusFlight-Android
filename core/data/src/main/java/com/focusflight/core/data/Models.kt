@@ -20,8 +20,9 @@ data class Airport(
 
 enum class FlightStatus { COMPLETED, CANCELED }
 
-enum class Cabin(val label: String, val pitchDu: Float) {
-    Economy("Economy", 0f), Premium("Premium Economy", 0f), Business("Business", 0f), First("First", 0f)
+enum class Cabin(val en: String, val pitchDu: Float) {
+    Economy("Economy", 0f), Premium("Premium Economy", 0f), Business("Business", 0f), First("First", 0f);
+    val label: String get() = tx(en)
 }
 
 /** One focus session = one flight. */
@@ -51,24 +52,30 @@ data class AirportVisit(
     val lastVisit: Long,
 )
 
-enum class AirplaneMode(val label: String) { NotSet("Not set"), On("On"), Off("Off") }
+enum class AirplaneMode(private val en: String) { NotSet("Not set"), On("On"), Off("Off");
+    val label: String get() = tx(en) }
 
-enum class AppIcon(val label: String, val alias: String) {
-    Default("Default", ".LauncherDefault"), Silver("Silver", ".LauncherSilver"), Midnight("Midnight", ".LauncherMidnight")
+enum class AppIcon(private val en: String, val alias: String) {
+    Default("Default", ".LauncherDefault"), Silver("Silver", ".LauncherSilver"), Midnight("Midnight", ".LauncherMidnight");
+    val label: String get() = tx(en)
 }
 
-enum class HomeMapStyle(val label: String, val brightness: Float, val contrast: Float) {
-    Terra("Terra", 1f, 1f), Graphite("Graphite", 0.72f, 0.9f), Silver("Silver", 1.22f, 1.05f)
+enum class HomeMapStyle(private val en: String, val brightness: Float, val contrast: Float) {
+    Terra("Terra", 1f, 1f), Graphite("Graphite", 0.72f, 0.9f), Silver("Silver", 1.22f, 1.05f);
+    val label: String get() = tx(en)
 }
 
-enum class DistanceUnit(val label: String) { Km("Kilometers"), Mi("Miles") }
+enum class DistanceUnit(private val en: String) { Km("Kilometers"), Mi("Miles");
+    val label: String get() = tx(en) }
 
 /** What the P11 cabin window shows when it opens. */
-enum class PortholeView(val label: String) { Clouds("Sea of clouds"), Rainbow("Clouds & rainbow"), City("City below") }
+enum class PortholeView(private val en: String) { Clouds("Sea of clouds"), Rainbow("Clouds & rainbow"), City("City below");
+    val label: String get() = tx(en) }
 
 /** Which stylised city the P10 takeoff shot climbs out of. */
-enum class TakeoffCity(val label: String, val key: String?) {
+enum class TakeoffCity(private val en: String, val key: String?) {
     Random("Random", null), Harbor("Harbor", "harbor"), Isles("Isles", "isles"), Delta("Delta", "delta"), Bay("Bay", "bay");
+    val label: String get() = tx(en)
     companion object {
         val scenes = listOf("harbor", "isles", "delta", "bay")
         fun pick(choice: TakeoffCity, last: String? = null, rnd: kotlin.random.Random = kotlin.random.Random.Default): String =
@@ -124,6 +131,13 @@ object Geo {
         val dp = p2 - p1; val dl = Math.toRadians(lon2 - lon1)
         val a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
         return 2 * EARTH_KM * asin(sqrt(a.coerceIn(0.0, 1.0)))
+    }
+
+    /** "45 min" / "2 h 05 min" (long-haul). */
+    fun fmtDuration(min: Int, short: Boolean = false): String = when {
+        min < 60 -> if (short) "${min}m" else "$min ${tx("min")}"
+        short -> "%dh%02d".format(min / 60, min % 60)
+        else -> if (min % 60 == 0) "${min / 60} ${tx("h")}" else "%d %s %02d %s".format(min / 60, tx("h"), min % 60, tx("min"))
     }
 
     fun minutesFor(km: Double): Int = (km / KM_PER_MIN).roundToInt().coerceAtLeast(1)

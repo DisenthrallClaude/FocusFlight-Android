@@ -47,10 +47,12 @@ import com.focusflight.core.designsystem.brushedMetal
 import com.focusflight.core.designsystem.dsp
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.glass
+import com.focusflight.core.designsystem.liquidGlass
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class FlightTab(val label: String) { Focus("Focus"), Stats("Stats"), Archive("Archive") }
+enum class FlightTab(private val en: String) { Focus("Focus"), Stats("Stats"), Archive("Archive");
+    val label: String get() = com.focusflight.core.data.tx(en) }
 
 /** Geometry of the capsule in design units (measured on P1). */
 object NavGeometry {
@@ -120,7 +122,8 @@ private fun NavSlot(tab: FlightTab, icon: ImageVector, selected: Boolean, onClic
             .width(NavGeometry.SLOT_W.du)
             .height(NavGeometry.HEIGHT.du)
             .selectable(selected = selected, onClick = onClick, role = Role.Tab, interactionSource = src, indication = null)
-            .graphicsLayer { scaleX = press; scaleY = press },
+            .graphicsLayer { scaleX = press; scaleY = press }
+            .liquidGlass(src),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(13.5.du))

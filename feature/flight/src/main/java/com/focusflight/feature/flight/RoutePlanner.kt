@@ -93,7 +93,7 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 
 private const val MIN_MIN = 10
-private const val MAX_MIN = 240
+private const val MAX_MIN = 720
 
 /**
  * P5 — choose a destination. The map centres on the departure airport; concentric rings mark the
@@ -108,7 +108,15 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
     val scope = rememberCoroutineScope()
     val controller = rememberMapController()
     var minutes by remember { mutableIntStateOf(initialMinutes) }
-    val candidates by remember(origin) { derivedStateOf { graph.airports.forDuration(origin, minutes, 14) } }
+    var scope3 by remember { mutableStateOf(RouteScope.All) }
+    val candidates by remember(origin) { derivedStateOf {
+        val pool = graph.airports.forDuration(origin, minutes, 60)
+        when (scope3) {
+            RouteScope.All -> pool
+            RouteScope.Domestic -> pool.filter { it.first.country == origin.country }
+            RouteScope.International -> pool.filter { it.first.country != origin.country }
+        }.take(14)
+    } }
     var selected by remember { mutableStateOf<Airport?>(null) }
     var pinned by remember { mutableStateOf<Pair<Airport, Double>?>(null) } // from search / shuffle
     var searching by remember { mutableStateOf(false) }
@@ -172,7 +180,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
             drawCircle(Brush.verticalGradient(listOf(Color.White, Color(0xFFCFCFD3)), o.y - 11f * ds * density, o.y + 11f * ds * density), 10.5f * ds * density, o)
             drawCircle(Color(0xFF070707), 7f * ds * density, o)
         }
-        val chips = list.take(9)
+        val chips = if (searching) emptyList() else list.take(9)
         chips.forEach { (a, _) ->
             val p = controller.project(a.lat, a.lon).also { tick.hashCode() }
             if (p != null) {
@@ -200,6 +208,16 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
             Box(Modifier.fillMaxWidth().height(160.du).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0111113))))) {
                 DurationRuler(minutes, { m -> if (m != minutes) { haptics.detent(m % 5 == 0); minutes = m; pinned = null } }, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(60.du))
             }
+            Spacer(Modifier.height(4.du))
+            // where to: everywhere / home country / abroad
+            Row(Modifier.align(Alignment.CenterHorizontally).glass(corner = 16.du, tint = Color(0xFF1E1E20), alpha = 0.9f).padding(3.du), horizontalArrangement = Arrangement.spacedBy(3.du)) {
+                RouteScope.entries.forEach { sc ->
+                    val on = sc == scope3
+                    val bg by animateColorAsState(if (on) Color(0xFFE9E9EC) else Color.Transparent, label = "sc")
+                    Text(sc.label, style = FFType.label(10.5.dsp, FontWeight.Medium), color = if (on) Color(0xFF141416) else Color(0xFFCFCFD2),
+                        modifier = Modifier.background(bg, RoundedCornerShape(13.du)).pressable { scope3 = sc; pinned = null; selected = null; haptics.select() }.padding(horizontal = 12.du, vertical = 5.du))
+                }
+            }
             Spacer(Modifier.height(8.du))
             val listState = rememberLazyListState()
             LazyRow(state = listState, contentPadding = PaddingValues(start = 71.5.du, end = 20.du), horizontalArrangement = Arrangement.spacedBy(8.du), verticalAlignment = Alignment.CenterVertically) {
@@ -209,7 +227,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
             }
             Spacer(Modifier.height(14.du))
             Box(Modifier.padding(horizontal = 33.5.du)) {
-                MetalButton("Start Focus Flight", {
+                MetalButton(tx("Start Focus Flight"), {
                     val d = selected ?: return@MetalButton
                     val km = Geo.distanceKm(origin.lat, origin.lon, d.lat, d.lon)
                     onStart(Booking(origin, d, Geo.minutesFor(km).coerceAtLeast(1), km.roundToInt()))
@@ -217,7 +235,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
             }
         }
 
-        if (searching) {
+        if (searching) Box(Modifier.fillMaxSize().zIndex(50f)) {
             AirportSearch(origin, onPick = { a ->
                 val km = Geo.distanceKm(origin.lat, origin.lon, a.lat, a.lon)
                 pinned = a to km; selected = a; minutes = Geo.minutesFor(km).coerceIn(MIN_MIN, MAX_MIN); searching = false
@@ -269,7 +287,7 @@ private fun AirportCard(a: Airport, minutes: Int, selected: Boolean, onClick: ()
             Spacer(Modifier.height(14.du))
             Text("${a.city} /", style = FFType.label(12.dsp, FontWeight.Medium), color = lerp(Color.White, Color(0xFF141416), t), maxLines = 1)
             Spacer(Modifier.height(2.du))
-            Text("${minutes}m", style = FFType.label(11.5.dsp, FontWeight.Normal), color = lerp(Color(0xFF9E9EA2), Color(0xFF55555A), t))
+            Text((if (a.country.isNotBlank()) "${a.country} · " else "") + Geo.fmtDuration(minutes, short = true), style = FFType.label(11.5.dsp, FontWeight.Normal), color = lerp(Color(0xFF9E9EA2), Color(0xFF55555A), t))
         }
     }
 }
@@ -342,7 +360,7 @@ fun DurationRuler(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier) {
         for (m in firstL..(v + halfDu / stepDu).toInt() + 10 step 10) {
             if (m < MIN_MIN || m > MAX_MIN) continue
             val xDu = halfDu + (m - v) * stepDu
-            Text("$m min", style = labelStyle, color = Color.White.copy(alpha = (1f - abs(xDu - halfDu) / (halfDu * 1.1f)).coerceIn(0f, 1f)),
+            Text(Geo.fmtDuration(m), style = labelStyle, color = Color.White.copy(alpha = (1f - abs(xDu - halfDu) / (halfDu * 1.1f)).coerceIn(0f, 1f)),
                 modifier = Modifier.offset(x = (xDu - 16f).du, y = 41.du))
         }
     }
@@ -355,18 +373,18 @@ private fun AirportSearch(origin: Airport, onPick: (Airport) -> Unit, onClose: (
     val results = remember(q) { graph.airports.search(q) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(Modifier.fillMaxSize().background(Color(0xF20B0B0C)).padding(top = topInset(14.du), start = 18.du, end = 18.du)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0A0A0B)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }.padding(top = topInset(14.du), start = 18.du, end = 18.du)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).height(44.du).glass(corner = 22.du).padding(horizontal = 14.du), verticalAlignment = Alignment.CenterVertically) {
                 Icon(FFIcons.Search, null, tint = FFColors.Steel300, modifier = Modifier.size(16.du))
                 Spacer(Modifier.width(8.du))
                 Box(Modifier.weight(1f)) {
-                    if (q.isEmpty()) Text("City, airport or IATA code", style = FFType.label(13.dsp), color = FFColors.Steel400)
+                    if (q.isEmpty()) Text(tx("City, airport or IATA code"), style = FFType.label(13.dsp), color = FFColors.Steel400)
                     BasicTextField(q, { q = it }, singleLine = true, textStyle = FFType.label(13.dsp).copy(color = Color.White), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth().focusRequester(focus))
                 }
             }
             Spacer(Modifier.width(10.du))
-            Text("Cancel", style = FFType.label(13.dsp), color = FFColors.Silver100, modifier = Modifier.pressable(onClick = onClose).padding(6.du))
+            Text(tx("Cancel"), style = FFType.label(13.dsp), color = FFColors.Silver100, modifier = Modifier.pressable(onClick = onClose).padding(6.du))
         }
         Spacer(Modifier.height(12.du))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.du)) {
@@ -380,7 +398,7 @@ private fun AirportSearch(origin: Airport, onPick: (Airport) -> Unit, onClose: (
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(formatDistance(km.roundToInt(), LocalDistanceUnit.current), style = FFType.mono(10.dsp), color = FFColors.Silver100)
-                        Text("${Geo.minutesFor(km)} min", style = FFType.mono(9.dsp), color = FFColors.Steel400)
+                        Text(Geo.fmtDuration(Geo.minutesFor(km)), style = FFType.mono(9.dsp), color = FFColors.Steel400)
                     }
                 }
             }
@@ -390,3 +408,8 @@ private fun AirportSearch(origin: Airport, onPick: (Airport) -> Unit, onClose: (
 
 @Suppress("unused") private val keepIntSize = IntSize.Zero
 @Suppress("unused") private val keepStroke = Stroke(1f)
+
+
+/** Recommendation filter on P5. */
+enum class RouteScope(private val en: String) { All("Anywhere"), Domestic("Domestic"), International("International");
+    val label: String get() = tx(en) }

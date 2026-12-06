@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -272,10 +274,11 @@ half4 main(float2 fc) {
  *  · City — the stylised city below from altitude (Cycles frame), panning with the heading.
  */
 @Composable
-internal fun BoxScope.Porthole(view: PortholeView, scene: String, course: Double, now: Long, weather: Weather?, alpha: Float, onToggle: () -> Unit) {
+internal fun BoxScope.Porthole(view: PortholeView, scene: String, course: Double, now: Long, weather: Weather?, alpha: Float, onCenter: (Offset) -> Unit = {}, onToggle: () -> Unit) {
     val shape = RoundedCornerShape(60.du)
     Box(
         Modifier.padding(top = topInset(232.du), start = 14.du).size(112.du, 156.du)
+            .onGloballyPositioned { c -> val b = c.boundsInRoot(); onCenter(b.center) }
             .graphicsLayer { this.alpha = alpha; shadowElevation = 24f; this.shape = shape; clip = false }
             .background(Brush.linearGradient(listOf(Color(0xFFEDEDF0), Color(0xFF8C8C91), Color(0xFFD6D6DA))), shape)
             .padding(7.du)
@@ -301,7 +304,7 @@ internal fun BoxScope.Porthole(view: PortholeView, scene: String, course: Double
 }
 
 @Composable
-private fun CloudWindow(now: Long, day: Float, gold: Float, course: Double, rainbow: Boolean) {
+internal fun CloudWindow(now: Long, day: Float, gold: Float, course: Double, rainbow: Boolean) {
     val shader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(CLOUD_SKSL) }.getOrNull() else null }
     val sprite = rememberAsset("img/clouds.png")
     val tsec = (now % 3_600_000L) / 1000f
@@ -348,7 +351,7 @@ private fun DrawScope.drawRainbow(tsec: Float, day: Float) {
 }
 
 @Composable
-private fun CityWindow(scene: String, course: Double, now: Long, day: Float) {
+internal fun CityWindow(scene: String, course: Double, now: Long, day: Float) {
     val img = rememberAsset("cities/${scene}_window.jpg")
     val wisp = rememberAsset("img/cloud_wisp_a.png")
     val tsec = (now % 3_600_000L) / 1000f

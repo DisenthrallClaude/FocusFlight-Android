@@ -5,7 +5,8 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-enum class TimeRange(val label: String, val days: Int) { Day("Day", 1), Week("Week", 7), Month("Month", 30), Year("Year", 365), All("All", 100_000) }
+enum class TimeRange(private val en: String, val days: Int) { Day("Day", 1), Week("Week", 7), Month("Month", 30), Year("Year", 365), All("All", 100_000);
+    val label: String get() = tx(en) }
 
 object DayMath {
     var zone: TimeZone = TimeZone.getDefault()

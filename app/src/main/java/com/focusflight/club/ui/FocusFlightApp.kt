@@ -238,14 +238,17 @@ fun FocusFlightApp(
 
             // ---- chrome ----
             val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val bottom: Dp = max(20.7.du, navInset + 8.dp)
+            val bottom: Dp = max(34.du, navInset + 22.dp) // round-2: bar lifted
             val leftFocus = 23.7f
             val leftCentered = (wDu - NavGeometry.WIDTH) / 2f
             val left = leftFocus + (leftCentered - leftFocus) * centered
             FlightNavBar(
                 selected = tab,
                 onSelect = { haptics.select(); tab = it },
-                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = bottom).offset(x = left.du),
+                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = bottom).offset(x = left.du)
+                    .graphicsLayer { // round-2: bigger capsule
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f * centered, 1f); scaleX = 1.16f; scaleY = 1.16f
+                    },
             )
             TakeoffButton(
                 onClick = { takeoff() },
@@ -254,7 +257,8 @@ fun FocusFlightApp(
                     .padding(bottom = bottom, end = (375f - 324f - 26.85f).du)
                     .graphicsLayer {
                         val k = 1f - centered
-                        alpha = k; scaleX = 0.6f + 0.4f * k; scaleY = 0.6f + 0.4f * k
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
+                        alpha = k; scaleX = (0.6f + 0.4f * k) * 1.16f; scaleY = (0.6f + 0.4f * k) * 1.16f
                         translationX = centered * 40f * density
                     },
             )

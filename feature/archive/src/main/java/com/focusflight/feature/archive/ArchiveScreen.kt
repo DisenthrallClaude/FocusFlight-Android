@@ -105,7 +105,7 @@ fun ArchiveScreen(modifier: Modifier = Modifier, actions: ArchiveActions = Archi
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = topInset(24.2.du)).padding(horizontal = 18.du)) {
             RecentFlightCard(flights.firstOrNull(), Modifier.fillMaxWidth().height(127.du)) { flights.firstOrNull()?.let { actions.onOpenFlight(it.id) } }
             Spacer(Modifier.height(24.du))
-            SectionHeader("WORLD")
+            SectionHeader(tx("WORLD"))
             Spacer(Modifier.height(10.6.du))
             Row(horizontalArrangement = Arrangement.spacedBy(13.du)) {
                 YourGlobeCard(Modifier.weight(1f).height(146.6.du), actions.onExplore3D)
@@ -114,22 +114,22 @@ fun ArchiveScreen(modifier: Modifier = Modifier, actions: ArchiveActions = Archi
             Spacer(Modifier.height(29.6.du))
             AirportsCard(visits.size, Modifier.fillMaxWidth().height(148.du), actions.onAirports)
             Spacer(Modifier.height(25.du))
-            SectionHeader("PREFERENCES")
+            SectionHeader(tx("PREFERENCES"))
             Spacer(Modifier.height(11.du))
             Row(horizontalArrangement = Arrangement.spacedBy(11.7.du)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.du)) {
-                    PrefTile("Airplane Mode", prefs.airplaneMode.label, Modifier.fillMaxWidth().height(107.5.du), { actions.onPref(PrefPage.AirplaneMode) }) { AirplaneArt() }
-                    PrefTile("App Icon", prefs.appIcon.label, Modifier.fillMaxWidth().height(106.du), { actions.onPref(PrefPage.AppIcon) }) { AppIconArt() }
+                    PrefTile(tx("Airplane Mode"), prefs.airplaneMode.label, Modifier.fillMaxWidth().height(107.5.du), { actions.onPref(PrefPage.AirplaneMode) }) { AirplaneArt() }
+                    PrefTile(tx("App Icon"), prefs.appIcon.label, Modifier.fillMaxWidth().height(106.du), { actions.onPref(PrefPage.AppIcon) }) { AppIconArt() }
                 }
-                PrefTile("Home Map Style", prefs.homeMapStyle.label, Modifier.weight(1f).height(223.5.du), { actions.onPref(PrefPage.HomeMapStyle) }) { MapStyleArt() }
+                PrefTile(tx("Home Map Style"), prefs.homeMapStyle.label, Modifier.weight(1f).height(223.5.du), { actions.onPref(PrefPage.HomeMapStyle) }) { MapStyleArt() }
             }
             Spacer(Modifier.height(10.8.du))
             Row(horizontalArrangement = Arrangement.spacedBy(11.7.du)) {
-                PrefTile("Scenarios", "${prefs.scenarios.size}", Modifier.weight(1f).height(106.du), { actions.onPref(PrefPage.Scenarios) }, chevron = false) { ScenarioChipsArt(prefs.scenarios) }
-                PrefTile("Settings", null, Modifier.weight(1f).height(106.du), { actions.onPref(PrefPage.Settings) }, chevron = true) { GearArt() }
+                PrefTile(tx("Scenarios"), "${prefs.scenarios.size}", Modifier.weight(1f).height(106.du), { actions.onPref(PrefPage.Scenarios) }, chevron = false) { ScenarioChipsArt(prefs.scenarios) }
+                PrefTile(tx("Settings"), null, Modifier.weight(1f).height(106.du), { actions.onPref(PrefPage.Settings) }, chevron = true) { GearArt() }
             }
             Spacer(Modifier.height(25.du))
-            SectionHeader("FLIGHT LOG")
+            SectionHeader(tx("FLIGHT LOG"))
             Spacer(Modifier.height(13.du))
             FlightLogFolder(flights, Modifier.fillMaxWidth().height(285.du), open = folderOpen, onOpen = { folderOpen = true })
             Spacer(Modifier.height(130.du))
@@ -163,7 +163,7 @@ private fun RecentFlightCard(f: Flight?, modifier: Modifier, onClick: () -> Unit
             Column(Modifier.padding(start = 17.4.du, top = 22.du)) {
                 Text("— → —", style = FFType.display(27.dsp).copy(brush = MetalText), fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.du))
-                Text("Your first flight will land here", style = FFType.label(12.5.dsp, FontWeight.Normal), color = Color(0xFFB8B8BC))
+                Text(tx("Your first flight will land here"), style = FFType.label(12.5.dsp, FontWeight.Normal), color = Color(0xFFB8B8BC))
             }
             return@GlassCard
         }
@@ -220,7 +220,7 @@ private fun YourGlobeCard(modifier: Modifier, onClick: () -> Unit) {
             }
         }
         val serif = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 12.6.dsp, lineHeight = 15.4.dsp, color = Color(0xFFE2E2E4))
-        Text("Your Globe\nExplore in 3D", style = serif, textAlign = TextAlign.End, modifier = Modifier.align(Alignment.TopEnd).padding(top = 64.du, end = 15.4.du))
+        Text(tx("Your Globe\nExplore in 3D"), style = serif, textAlign = TextAlign.End, modifier = Modifier.align(Alignment.TopEnd).padding(top = 64.du, end = 15.4.du))
         Text("→", style = FFType.label(15.dsp), color = Color(0xFFD5D5D8), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.du, bottom = 13.du))
     }
 }
@@ -230,7 +230,7 @@ private fun WorldCardTile(flights: List<Flight>, modifier: Modifier, onClick: ()
     val km = flights.filter { it.status == FlightStatus.COMPLETED }.sumOf { it.distanceKm }
     GlassCard(modifier.pressable(scaleDown = 0.97f, onClick = onClick).clipToBounds(), padding = 0.du, tint = Color(0xFF29292C), alpha = 0.86f) {
         WorldCardArt(km, Modifier.fillMaxSize())
-        Text("World Card", style = FFType.label(13.3.dsp, FontWeight.Normal), color = Color(0xFFE6E6E8), modifier = Modifier.padding(start = 13.4.du, top = 15.6.du))
+        Text(tx("World Card"), style = FFType.label(13.3.dsp, FontWeight.Normal), color = Color(0xFFE6E6E8), modifier = Modifier.padding(start = 13.4.du, top = 15.6.du))
     }
 }
 
@@ -274,7 +274,7 @@ private fun WorldMiniCard(value: String, sub: String, modifier: Modifier) {
         }
         if (value.isNotEmpty()) {
             Column(Modifier.padding(start = 9.du, top = 7.du)) {
-                Text("AROUND EARTH", style = FFType.label(5.4.dsp, FontWeight.Medium), color = Color(0xFFD0D0D3))
+                Text(tx("AROUND EARTH"), style = FFType.label(5.4.dsp, FontWeight.Medium), color = Color(0xFFD0D0D3))
                 Spacer(Modifier.height(5.du))
                 Text(value, style = FFType.display(11.5.dsp).copy(fontFamily = FontFamily.Serif), color = FFColors.White)
                 Spacer(Modifier.height(3.du))
@@ -299,16 +299,16 @@ private fun AirportsCard(count: Int, modifier: Modifier, onClick: () -> Unit) {
                     drawImage(it, IntOffset.Zero, IntSize(it.width, it.height), IntOffset((-40 * u).toInt(), (-10 * u).toInt()), IntSize(w.toInt(), h.toInt()), alpha = 0.35f)
                 }
             }
-            Text("Airports", style = FFType.label(13.3.dsp, FontWeight.Normal), color = Color(0xFFC9C9CD), modifier = Modifier.padding(start = 14.5.du, top = 20.du))
+            Text(tx("Airports"), style = FFType.label(13.3.dsp, FontWeight.Normal), color = Color(0xFFC9C9CD), modifier = Modifier.padding(start = 14.5.du, top = 20.du))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.5.du, bottom = 18.6.du)) {
                 Text("$count", style = FFType.display(27.dsp), color = FFColors.White)
                 Spacer(Modifier.height(4.du))
-                Text(if (count == 1) "Airport Visited" else "Airports Visited", style = FFType.label(13.3.dsp, FontWeight.Normal), color = FFColors.White)
+                Text(if (count == 1) tx("Airport Visited") else "Airports Visited", style = FFType.label(13.3.dsp, FontWeight.Normal), color = FFColors.White)
             }
             Row(Modifier.align(Alignment.BottomEnd).padding(end = 14.du, bottom = 18.6.du), verticalAlignment = Alignment.CenterVertically) {
                 Text("→", style = FFType.label(14.dsp), color = Color(0xFFB4B4B8))
                 Spacer(Modifier.width(7.du))
-                Text("View Details", style = FFType.label(13.3.dsp, FontWeight.Normal), color = Color(0xFFB4B4B8))
+                Text(tx("View Details"), style = FFType.label(13.3.dsp, FontWeight.Normal), color = Color(0xFFB4B4B8))
             }
         }
         // the airliner overflows the card top edge, as on P3

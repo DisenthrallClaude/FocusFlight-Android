@@ -14,7 +14,7 @@ object FFMotion {
     /** Large layout moves (nav capsule recentering, takeoff button). */
     fun <T> layout() = spring<T>(dampingRatio = 0.86f, stiffness = 260f)
     /** Press-in on metal controls. */
-    fun <T> press() = spring<T>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
+    fun <T> press() = spring<T>(dampingRatio = 0.42f, stiffness = 520f)
     /** Globe returning to the home city. */
     fun <T> globeHome() = spring<T>(dampingRatio = 0.92f, stiffness = 18f)
 

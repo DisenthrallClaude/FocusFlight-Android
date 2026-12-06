@@ -209,7 +209,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
         GlassIconButton(FFIcons.Back, { onBack() }, modifier = Modifier.padding(start = 18.du, top = topInset(9.du)), size = 36.du, contentDescription = "Back")
         if (!checkedIn) {
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset(24.5.du), start = 33.5.du, end = 33.5.du)) {
-                MetalButton("Check in", {
+                MetalButton(tx("Check in"), {
                     checkedIn = true
                     scope.launch { move.animateTo(1f, spring(0.82f, 140f)) }
                 }, height = 52.5.du)
@@ -223,7 +223,7 @@ private fun TearHint(modifier: Modifier, visible: Boolean) {
     val x by rememberInfiniteTransition(label = "hint").animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = FFMotion.Gentle), RepeatMode.Restart), label = "x")
     if (!visible) return
     Box(modifier.height(130.du)) {
-        Text("Swipe along the line to tear", style = FFType.label(11.dsp), color = FFColors.Steel300, textAlign = TextAlign.Center,
+        Text(tx("Swipe along the line to tear"), style = FFType.label(11.dsp), color = FFColors.Steel300, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
         Canvas(Modifier.fillMaxSize()) {
             val y = -36f * density * (size.width / (PASS_W * density))
@@ -312,17 +312,17 @@ fun PassBody(b: Booking, dots: Boolean, modifier: Modifier = Modifier, tilt: Off
             drawLine(Color.White.copy(alpha = 0.18f), Offset(14f * u, size.height - 0.5f), Offset(size.width - 14f * u, size.height - 0.5f), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * u, 3f * u)))
         }
         val big = FFType.display(33.dsp).copy(fontWeight = FontWeight.Bold, brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFDCDCDF), Color(0xFFB0B0B4))))
-        Text("FOCUS FLIGHT PASS", style = FFType.mono(9.4.dsp).copy(letterSpacing = 0.1.em), color = Color(0xFFBDBDC1), modifier = Modifier.offset(x = 22.5.du, y = 20.du))
+        Text(tx("FOCUS FLIGHT PASS"), style = FFType.mono(9.4.dsp).copy(letterSpacing = 0.1.em), color = Color(0xFFBDBDC1), modifier = Modifier.offset(x = 22.5.du, y = 20.du))
         Text(b.from.iata, style = big, modifier = Modifier.offset(x = 21.5.du, y = 37.du))
         Text(b.to.iata, style = big, textAlign = TextAlign.End, modifier = Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 37.du))
         Icon(FFIcons.PlaneRight, null, tint = Color(0xFFBDBDC1), modifier = Modifier.align(Alignment.TopCenter).offset(y = 54.du).size(17.du))
-        Text("${b.minutes} min", style = FFType.label(11.5.dsp, FontWeight.Medium), color = Color.White, modifier = Modifier.align(Alignment.TopCenter).offset(y = 85.du))
+        Text(com.focusflight.core.data.Geo.fmtDuration(b.minutes), style = FFType.label(11.5.dsp, FontWeight.Medium), color = Color.White, modifier = Modifier.align(Alignment.TopCenter).offset(y = 85.du))
         Text(b.from.city, style = FFType.label(12.5.dsp), color = Color(0xFFBDBDC1), modifier = Modifier.offset(x = 22.5.du, y = 85.du))
         Text(b.to.city, style = FFType.label(12.5.dsp), color = Color(0xFFBDBDC1), textAlign = TextAlign.End, modifier = Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 85.du))
-        Field("Seat", b.seat, Modifier.offset(x = 22.5.du, y = 118.du), end = false, mono = true)
-        Field("Distance", formatDistance(b.distanceKm, LocalDistanceUnit.current, spaced = true), Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 118.du), end = true, mono = true)
-        Field("Boarding", "Boarding Now", Modifier.offset(x = 22.5.du, y = 164.du), end = false, mono = false)
-        Field("Date", DayMath.fmt("yyyy/MM/dd", b.createdAt), Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 164.du), end = true, mono = true)
+        Field(tx("Seat"), b.seat, Modifier.offset(x = 22.5.du, y = 118.du), end = false, mono = true)
+        Field(tx("Distance"), formatDistance(b.distanceKm, LocalDistanceUnit.current, spaced = true), Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 118.du), end = true, mono = true)
+        Field(tx("Boarding"), tx("Boarding Now"), Modifier.offset(x = 22.5.du, y = 164.du), end = false, mono = false)
+        Field(tx("Date"), DayMath.fmt("yyyy/MM/dd", b.createdAt), Modifier.align(Alignment.TopEnd).offset(x = (-23.5).du, y = 164.du), end = true, mono = true)
     }
 }
 

@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         FlightSession.init(this)
+        com.focusflight.core.data.I18n.init(this)
         com.focusflight.feature.flight.map.TileJsonCache.warm(this)
         val graph = AppGraph.get(this)
         demo = intent?.getBooleanExtra("demo", false) == true

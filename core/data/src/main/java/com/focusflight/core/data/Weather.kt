@@ -7,7 +7,8 @@ import java.net.URL
 
 /** Current conditions from Open-Meteo (free, no key). */
 data class Weather(val tempC: Double, val code: Int, val windKmh: Double, val isDay: Boolean = true) {
-    val label: String get() = when (code) {
+    val label: String get() = tx(labelEn)
+    val labelEn: String get() = when (code) {
         0 -> "Clear"; 1, 2 -> "Partly cloudy"; 3 -> "Overcast"; 45, 48 -> "Fog"
         in 51..57 -> "Drizzle"; in 61..67 -> "Rain"; in 71..77 -> "Snow"; in 80..82 -> "Showers"; in 95..99 -> "Thunderstorm"
         else -> "—"

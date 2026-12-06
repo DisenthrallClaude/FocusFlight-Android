@@ -100,21 +100,21 @@ fun FlightDetailPage(id: Long, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val f = flight
     DetailPage(title = f?.let { "${it.from.iata} → ${it.to.iata}" } ?: "Flight", subtitle = f?.let { "${it.from.city} → ${it.to.city}" }, onBack = onBack) {
-        if (f == null) { Text("This flight was removed.", style = FFType.label(12.dsp), color = FFColors.Steel300); return@DetailPage }
+        if (f == null) { Text(tx("This flight was removed."), style = FFType.label(12.dsp), color = FFColors.Steel300); return@DetailPage }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TicketCard(f, Modifier) }
         Spacer(Modifier.height(18.du))
         RouteMapCard(listOf(f), Modifier.fillMaxWidth().height(190.du))
         Spacer(Modifier.height(14.du))
         GlassGroup {
-            GroupRow("Status", value = f.status.name.lowercase().replaceFirstChar { it.uppercase() })
-            GroupDivider(); GroupRow("Date", value = DayMath.fmt("EEE, MMM d, yyyy · HH:mm", f.startedAt))
-            GroupDivider(); GroupRow("Focus time", value = "${f.focusedSeconds / 60} of ${f.plannedMinutes} min")
-            GroupDivider(); GroupRow("Distance", value = formatDistance(f.distanceKm, prefs.settings.unit))
-            GroupDivider(); GroupRow("Seat", value = "${f.seat} · ${f.cabin}")
-            GroupDivider(); GroupRow("Scenario", value = f.scenario ?: "—")
+            GroupRow(tx("Status"), value = f.status.name.lowercase().replaceFirstChar { it.uppercase() })
+            GroupDivider(); GroupRow(tx("Date"), value = DayMath.fmt("EEE, MMM d, yyyy · HH:mm", f.startedAt))
+            GroupDivider(); GroupRow(tx("Focus time"), value = "${f.focusedSeconds / 60} / ${com.focusflight.core.data.Geo.fmtDuration(f.plannedMinutes)}")
+            GroupDivider(); GroupRow(tx("Distance"), value = formatDistance(f.distanceKm, prefs.settings.unit))
+            GroupDivider(); GroupRow(tx("Seat"), value = "${f.seat} · ${tx(f.cabin)}")
+            GroupDivider(); GroupRow(tx("Scenario"), value = f.scenario ?: "—")
         }
         Spacer(Modifier.height(16.du))
-        Text("SCENARIO", style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Text(tx("SCENARIO"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
         Spacer(Modifier.height(8.du))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.du), verticalArrangement = Arrangement.spacedBy(8.du)) {
             prefs.scenarios.forEach { s -> ChipToggle(s, s == f.scenario, { scope.launch { graph.flights.update(f.copy(scenario = s)) } }, icon = FFIcons.scenarioIcon(s)) }
@@ -124,7 +124,7 @@ fun FlightDetailPage(id: Long, onBack: () -> Unit) {
             val next = if (f.status == FlightStatus.COMPLETED) FlightStatus.CANCELED else FlightStatus.COMPLETED
             GroupRow("Mark as ${next.name.lowercase()}", icon = FFIcons.Check, onClick = { scope.launch { graph.flights.update(f.copy(status = next)) } })
             GroupDivider()
-            GroupRow(if (confirmDelete) "Tap again to delete" else "Delete flight", icon = FFIcons.Trash, destructive = true, onClick = {
+            GroupRow(if (confirmDelete) tx("Tap again to delete") else tx("Delete flight"), icon = FFIcons.Trash, destructive = true, onClick = {
                 if (confirmDelete) scope.launch { graph.flights.delete(f.id); onBack() } else confirmDelete = true
             })
         }
@@ -170,13 +170,13 @@ fun AirportsPage(onBack: () -> Unit) {
     val visits by graph.flights.visits().collectAsState(initial = emptyList())
     val flights by graph.flights.flights().collectAsState(initial = emptyList())
     val plane = rememberAsset("img/airliner_side.png")
-    DetailPage("Airports", onBack, subtitle = "${visits.size} visited · landing at an airport adds it here") {
+    DetailPage(tx("Airports"), onBack, subtitle = "${visits.size} visited · landing at an airport adds it here") {
         if (plane != null) Image(plane, null, Modifier.fillMaxWidth().aspectRatio(plane.width.toFloat() / plane.height), contentScale = ContentScale.Fit)
         Spacer(Modifier.height(10.du))
         RouteMapCard(flights.filter { it.status == FlightStatus.COMPLETED }, Modifier.fillMaxWidth().height(170.du))
         Spacer(Modifier.height(14.du))
         if (visits.isEmpty()) {
-            Text("Complete a focus flight to collect your first airport.", style = FFType.label(12.dsp), color = FFColors.Steel300)
+            Text(tx("Complete a focus flight to collect your first airport."), style = FFType.label(12.dsp), color = FFColors.Steel300)
         }
         visits.forEach { v ->
             Row(Modifier.fillMaxWidth().padding(vertical = 5.du).glass(corner = 14.du, tint = Color(0xFF2A2A2D), alpha = 0.9f, elevation = 6.dp).padding(14.du), verticalAlignment = Alignment.CenterVertically) {
@@ -205,27 +205,27 @@ fun WorldCardPage(onBack: () -> Unit) {
     val done = flights.filter { it.status == FlightStatus.COMPLETED }
     val km = done.sumOf { it.distanceKm }
     val minutes = flights.sumOf { it.focusedSeconds } / 60
-    DetailPage("World Card", onBack, subtitle = "Your focus, measured in distance") {
+    DetailPage(tx("World Card"), onBack, subtitle = tx("Your focus, measured in distance")) {
         GlassCard(Modifier.fillMaxWidth().height(200.du).clipToBounds(), padding = 0.du) { WorldCardArt(km, Modifier.fillMaxSize().padding(start = 40.du, top = 10.du), big = true) }
         Spacer(Modifier.height(16.du))
         Row(horizontalArrangement = Arrangement.spacedBy(10.du)) {
-            StatTile("Around Earth", "%.2fx".format(km / 40_075.0), Modifier.weight(1f))
-            StatTile("Flown", formatDistance(km, LocalDistanceUnit.current), Modifier.weight(1f))
+            StatTile(tx("Around Earth"), "%.2fx".format(km / 40_075.0), Modifier.weight(1f))
+            StatTile(tx("Flown"), formatDistance(km, LocalDistanceUnit.current), Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.du))
         Row(horizontalArrangement = Arrangement.spacedBy(10.du)) {
-            StatTile("Focus", "${minutes / 60} h ${minutes % 60} m", Modifier.weight(1f))
-            StatTile("Airports", "${visits.size}", Modifier.weight(1f))
+            StatTile(tx("Focus"), "${minutes / 60} h ${minutes % 60} m", Modifier.weight(1f))
+            StatTile(tx("Airports"), "${visits.size}", Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.du))
         Row(horizontalArrangement = Arrangement.spacedBy(10.du)) {
-            StatTile("Flights", "${done.size} / ${flights.size}", Modifier.weight(1f))
-            StatTile("Longest", done.maxByOrNull { it.distanceKm }?.let { formatDistance(it.distanceKm, LocalDistanceUnit.current) } ?: "—", Modifier.weight(1f))
+            StatTile(tx("Flights"), "${done.size} / ${flights.size}", Modifier.weight(1f))
+            StatTile(tx("Longest"), done.maxByOrNull { it.distanceKm }?.let { formatDistance(it.distanceKm, LocalDistanceUnit.current) } ?: "—", Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.du))
-        Text("MILESTONES", style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Text(tx("MILESTONES"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
         Spacer(Modifier.height(8.du))
-        listOf("Great Wall" to 21_196, "Equator" to 40_075, "To the Moon" to 384_400).forEach { (name, goal) ->
+        listOf(tx("Great Wall") to 21_196, tx("Equator") to 40_075, tx("To the Moon") to 384_400).forEach { (name, goal) ->
             val f = (km.toFloat() / goal).coerceIn(0f, 1f)
             Column(Modifier.fillMaxWidth().padding(vertical = 6.du)) {
                 Row { Text(name, style = FFType.label(12.dsp), color = FFColors.White, modifier = Modifier.weight(1f)); Text("${(f * 100).toInt()}%", style = FFType.mono(11.dsp), color = FFColors.Steel200) }
@@ -273,12 +273,12 @@ private fun AirplaneModePage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
     val granted = runCatching { nm?.isNotificationPolicyAccessGranted == true }.getOrDefault(false)
-    DetailPage("Airplane Mode", onBack, subtitle = "Silence notifications while you are in the air") {
+    DetailPage(tx("Airplane Mode"), onBack, subtitle = tx("Silence notifications while you are in the air")) {
         GlassGroup {
             AirplaneMode.entries.forEachIndexed { i, m ->
                 if (i > 0) GroupDivider()
                 GroupRow(
-                    when (m) { AirplaneMode.NotSet -> "Ask me each flight"; AirplaneMode.On -> "Do Not Disturb during flights"; AirplaneMode.Off -> "Keep notifications on" },
+                    when (m) { AirplaneMode.NotSet -> tx("Ask me each flight"); AirplaneMode.On -> tx("Do Not Disturb during flights"); AirplaneMode.Off -> tx("Keep notifications on") },
                     onClick = { scope.launch { graph.prefs.update { it.copy(airplaneMode = m) } } },
                     trailing = { if (prefs.airplaneMode == m) Icon(FFIcons.Check, null, tint = FFColors.White, modifier = Modifier.size(16.du)) },
                 )
@@ -286,12 +286,12 @@ private fun AirplaneModePage(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(16.du))
         GlassGroup {
-            GroupRow("Do Not Disturb access", value = if (granted) "Granted" else "Not granted", onClick = {
+            GroupRow(tx("Do Not Disturb access"), value = if (granted) tx("Granted") else tx("Not granted"), onClick = {
                 runCatching { ctx.startActivity(Intent(AndroidSettings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             })
         }
         Spacer(Modifier.height(10.du))
-        Text("When on, FocusFlight switches the phone to priority-only Do Not Disturb at takeoff and restores it after landing. Android asks you to grant access once.",
+        Text(tx("When on, FocusFlight switches the phone to priority-only Do Not Disturb at takeoff and restores it after landing. Android asks you to grant access once."),
             style = FFType.label(10.5.dsp), color = FFColors.Steel300)
     }
 }
@@ -301,7 +301,7 @@ private fun AppIconPage(onBack: () -> Unit, onApply: (AppIcon) -> Unit) {
     val graph = LocalAppGraph.current
     val prefs by graph.prefs.prefs.collectAsState(initial = Preferences())
     val scope = rememberCoroutineScope()
-    DetailPage("App Icon", onBack, subtitle = "Changes the icon on your home screen") {
+    DetailPage(tx("App Icon"), onBack, subtitle = tx("Changes the icon on your home screen")) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.du)) {
             AppIcon.entries.forEach { icon ->
                 val sel = prefs.appIcon == icon
@@ -313,7 +313,7 @@ private fun AppIconPage(onBack: () -> Unit, onApply: (AppIcon) -> Unit) {
             }
         }
         Spacer(Modifier.height(14.du))
-        Text("Your launcher may take a moment to refresh the icon.", style = FFType.label(10.5.dsp), color = FFColors.Steel300)
+        Text(tx("Your launcher may take a moment to refresh the icon."), style = FFType.label(10.5.dsp), color = FFColors.Steel300)
     }
 }
 
@@ -337,7 +337,7 @@ private fun MapStylePage(onBack: () -> Unit) {
     val graph = LocalAppGraph.current
     val prefs by graph.prefs.prefs.collectAsState(initial = Preferences())
     val scope = rememberCoroutineScope()
-    DetailPage("Home Map Style", onBack, subtitle = "How the globe looks on the Focus screen") {
+    DetailPage(tx("Home Map Style"), onBack, subtitle = tx("How the globe looks on the Focus screen")) {
         HomeMapStyle.entries.forEach { st ->
             val sel = prefs.homeMapStyle == st
             Row(
@@ -351,7 +351,7 @@ private fun MapStylePage(onBack: () -> Unit) {
                 Spacer(Modifier.width(14.du))
                 Column(Modifier.weight(1f)) {
                     Text(st.label, style = FFType.label(14.dsp, FontWeight.SemiBold), color = FFColors.White)
-                    Text(when (st) { HomeMapStyle.Terra -> "Natural monochrome relief"; HomeMapStyle.Graphite -> "Darker, low-contrast night look"; HomeMapStyle.Silver -> "Bright polished silver" },
+                    Text(when (st) { HomeMapStyle.Terra -> tx("Natural monochrome relief"); HomeMapStyle.Graphite -> tx("Darker, low-contrast night look"); HomeMapStyle.Silver -> tx("Bright polished silver") },
                         style = FFType.label(10.dsp), color = FFColors.Steel300)
                 }
                 if (sel) Icon(FFIcons.Check, null, tint = FFColors.White, modifier = Modifier.size(18.du))
@@ -372,7 +372,7 @@ private fun ScenariosPage(onBack: () -> Unit) {
         scope.launch { graph.prefs.update { if (t in it.scenarios) it else it.copy(scenarios = it.scenarios + t) } }
         text = ""
     }
-    DetailPage("Scenarios", onBack, subtitle = "Tags you pick before each flight") {
+    DetailPage(tx("Scenarios"), onBack, subtitle = tx("Tags you pick before each flight")) {
         prefs.scenarios.forEachIndexed { i, s ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.du).glass(corner = 14.du, tint = Color(0xFF2A2A2D), alpha = 0.92f, elevation = 4.dp).padding(horizontal = 12.du, vertical = 8.du), verticalAlignment = Alignment.CenterVertically) {
                 Icon(FFIcons.scenarioIcon(s), null, tint = FFColors.Silver100, modifier = Modifier.size(18.du))
@@ -387,14 +387,14 @@ private fun ScenariosPage(onBack: () -> Unit) {
         Spacer(Modifier.height(12.du))
         Row(Modifier.fillMaxWidth().glass(corner = 22.du, tint = Color(0xFF232326), alpha = 0.95f, elevation = 4.dp).padding(start = 16.du, end = 6.du, top = 6.du, bottom = 6.du), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (text.isEmpty()) Text("New scenario…", style = FFType.label(13.dsp), color = FFColors.Steel400)
+                if (text.isEmpty()) Text(tx("New scenario…"), style = FFType.label(13.dsp), color = FFColors.Steel400)
                 BasicTextField(text, { text = it.take(12) }, singleLine = true, textStyle = FFType.label(13.dsp).copy(color = FFColors.White), cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }), modifier = Modifier.fillMaxWidth())
             }
             GlassIconButton(FFIcons.Plus, { add() }, size = 34.du, iconSize = 15.du, contentDescription = "Add scenario", selected = text.isNotBlank())
         }
         Spacer(Modifier.height(14.du))
-        GlassGroup { GroupRow("Restore defaults", onClick = { scope.launch { graph.prefs.update { it.copy(scenarios = Preferences.DEFAULT_SCENARIOS) } } }) }
+        GlassGroup { GroupRow(tx("Restore defaults"), onClick = { scope.launch { graph.prefs.update { it.copy(scenarios = Preferences.DEFAULT_SCENARIOS) } } }) }
     }
 }
 
@@ -407,49 +407,54 @@ private fun SettingsPage(onBack: () -> Unit) {
     var confirmAll by remember { mutableStateOf(false) }
     val s = prefs.settings
     fun set(t: (com.focusflight.core.data.Settings) -> com.focusflight.core.data.Settings) { scope.launch { graph.prefs.update { it.copy(settings = t(it.settings)) } } }
-    DetailPage("Settings", onBack) {
+    DetailPage(tx("Settings"), onBack) {
         GlassGroup {
-            GroupRow("Haptics", icon = FFIcons.Vibrate, trailing = { FFSwitch(s.haptics, { v -> set { it.copy(haptics = v) } }) })
-            GroupDivider(); GroupRow("Keep screen on in flight", icon = FFIcons.Sparkle, trailing = { FFSwitch(s.keepScreenOn, { v -> set { it.copy(keepScreenOn = v) } }) })
-            GroupDivider(); GroupRow("Reduce motion", icon = FFIcons.Clock, trailing = { FFSwitch(s.reduceMotion, { v -> set { it.copy(reduceMotion = v) } }) })
-            GroupDivider(); GroupRow("Distance unit", icon = FFIcons.Route, value = s.unit.label, onClick = { set { it.copy(unit = if (it.unit == DistanceUnit.Km) DistanceUnit.Mi else DistanceUnit.Km) } })
-            GroupDivider(); GroupRow("Sounds", icon = FFIcons.Sparkle, trailing = { FFSwitch(s.sounds, { v -> set { it.copy(sounds = v) }; if (v) com.focusflight.core.designsystem.FFSound.chime() }) })
-            GroupDivider(); GroupRow("Cabin ambience in flight", icon = FFIcons.Plane, trailing = { FFSwitch(s.ambience, { v -> set { it.copy(ambience = v) } }) })
-            GroupDivider(); GroupRow("Weather on Focus", icon = FFIcons.Weather, trailing = { FFSwitch(s.homeWeather, { v -> set { it.copy(homeWeather = v) } }) })
+            val ctxL = androidx.compose.ui.platform.LocalContext.current
+            GroupRow(tx("Language"), icon = FFIcons.Sparkle, value = com.focusflight.core.data.I18n.language.native, onClick = {
+                val all = com.focusflight.core.data.AppLanguage.entries
+                com.focusflight.core.data.I18n.set(ctxL, all[(com.focusflight.core.data.I18n.language.ordinal + 1) % all.size])
+            })
+            GroupDivider(); GroupRow(tx("Haptics"), icon = FFIcons.Vibrate, trailing = { FFSwitch(s.haptics, { v -> set { it.copy(haptics = v) } }) })
+            GroupDivider(); GroupRow(tx("Keep screen on in flight"), icon = FFIcons.Sparkle, trailing = { FFSwitch(s.keepScreenOn, { v -> set { it.copy(keepScreenOn = v) } }) })
+            GroupDivider(); GroupRow(tx("Reduce motion"), icon = FFIcons.Clock, trailing = { FFSwitch(s.reduceMotion, { v -> set { it.copy(reduceMotion = v) } }) })
+            GroupDivider(); GroupRow(tx("Distance unit"), icon = FFIcons.Route, value = s.unit.label, onClick = { set { it.copy(unit = if (it.unit == DistanceUnit.Km) DistanceUnit.Mi else DistanceUnit.Km) } })
+            GroupDivider(); GroupRow(tx("Sounds"), icon = FFIcons.Sparkle, trailing = { FFSwitch(s.sounds, { v -> set { it.copy(sounds = v) }; if (v) com.focusflight.core.designsystem.FFSound.chime() }) })
+            GroupDivider(); GroupRow(tx("Cabin ambience in flight"), icon = FFIcons.Plane, trailing = { FFSwitch(s.ambience, { v -> set { it.copy(ambience = v) } }) })
+            GroupDivider(); GroupRow(tx("Weather on Focus"), icon = FFIcons.Weather, trailing = { FFSwitch(s.homeWeather, { v -> set { it.copy(homeWeather = v) } }) })
         }
         Spacer(Modifier.height(16.du))
-        Text("FLIGHT", style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Text(tx("FLIGHT"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
         Spacer(Modifier.height(8.du))
         GlassGroup {
-            GroupRow("Takeoff city", icon = FFIcons.Takeoff, value = prefs.takeoffCity.label, onClick = {
+            GroupRow(tx("Takeoff city"), icon = FFIcons.Takeoff, value = prefs.takeoffCity.label, onClick = {
                 scope.launch { graph.prefs.update { it.copy(takeoffCity = TakeoffCity.entries[(it.takeoffCity.ordinal + 1) % TakeoffCity.entries.size]) } }
             })
-            GroupDivider(); GroupRow("Window view", icon = FFIcons.Window, value = prefs.portholeView.label, onClick = {
+            GroupDivider(); GroupRow(tx("Window view"), icon = FFIcons.Window, value = prefs.portholeView.label, onClick = {
                 scope.launch { graph.prefs.update { it.copy(portholeView = PortholeView.entries[(it.portholeView.ordinal + 1) % PortholeView.entries.size]) } }
             })
-            GroupDivider(); GroupRow("In-flight map", icon = FFIcons.MapLayers, value = prefs.flightMapLook, onClick = {
-                val looks = listOf("Graphite", "Silver", "Relief")
+            GroupDivider(); GroupRow(tx("In-flight map"), icon = FFIcons.MapLayers, value = prefs.flightMapLook, onClick = {
+                val looks = listOf(tx("Graphite"), tx("Silver"), tx("Relief"))
                 scope.launch { graph.prefs.update { it.copy(flightMapLook = looks[(looks.indexOf(it.flightMapLook) + 1).mod(looks.size)]) } }
             })
         }
         Spacer(Modifier.height(16.du))
-        Text("DATA", style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Text(tx("DATA"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
         Spacer(Modifier.height(8.du))
         GlassGroup {
-            GroupRow("Clear sample flights", icon = FFIcons.Sparkle, onClick = { scope.launch { graph.flights.clearSamples(); cleared = "Sample flights removed" } })
+            GroupRow(tx("Clear sample flights"), icon = FFIcons.Sparkle, onClick = { scope.launch { graph.flights.clearSamples(); cleared = tx("Sample flights removed") } })
             GroupDivider()
-            GroupRow(if (confirmAll) "Tap again to erase everything" else "Erase all flight history", icon = FFIcons.Trash, destructive = true, onClick = {
-                if (confirmAll) scope.launch { graph.flights.clearAll(); confirmAll = false; cleared = "All history erased" } else confirmAll = true
+            GroupRow(if (confirmAll) tx("Tap again to erase everything") else tx("Erase all flight history"), icon = FFIcons.Trash, destructive = true, onClick = {
+                if (confirmAll) scope.launch { graph.flights.clearAll(); confirmAll = false; cleared = tx("All history erased") } else confirmAll = true
             })
         }
         cleared?.let { Spacer(Modifier.height(8.du)); Text(it, style = FFType.label(10.5.dsp), color = FFColors.Steel200) }
         Spacer(Modifier.height(16.du))
-        Text("ABOUT", style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Text(tx("ABOUT"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
         Spacer(Modifier.height(8.du))
         GlassGroup {
-            GroupRow("3D renderer", value = if (FilamentSupport.available == true) "Filament (GPU)" else "CPU fallback")
+            GroupRow(tx("3D renderer"), value = if (FilamentSupport.available == true) tx("Filament (GPU)") else tx("CPU fallback"))
             GroupDivider(); GroupRow("GPU", value = FilamentSupport.renderer.take(28).ifBlank { "—" })
-            GroupDivider(); GroupRow("Version", value = "2.0.0 · round 2")
+            GroupDivider(); GroupRow(tx("Version"), value = "2.0.0 · round 2")
         }
         Spacer(Modifier.height(10.du))
         Text("Airports © OurAirports (public domain) · Coastlines © Natural Earth · Airliner model CC0 (tevy.dev) · Map tiles © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors · Weather by Open-Meteo.com",

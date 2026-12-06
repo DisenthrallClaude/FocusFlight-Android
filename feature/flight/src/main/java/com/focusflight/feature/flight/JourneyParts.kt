@@ -164,7 +164,7 @@ internal fun PassCard(b: Booking, modifier: Modifier, shimmer: Float = 0f, tilt:
         drawLine(Color.White.copy(alpha = 0.09f), Offset(22f * u, notchY), Offset(size.width - 22f * u, notchY), 1f * density)
         drawLine(Color.White.copy(alpha = 0.1f), Offset(113f * u, 110f * u), Offset(113f * u, 142f * u), 1f * density)
     }) {
-        Text("FOCUS FLIGHT PASS", style = FFType.label(8.8.dsp).copy(letterSpacing = 0.2.em), color = Color(0xFF9C9CA0), modifier = Modifier.padding(start = 22.du, top = 26.du))
+        Text(tx("FOCUS FLIGHT PASS"), style = FFType.label(8.8.dsp).copy(letterSpacing = 0.2.em), color = Color(0xFF9C9CA0), modifier = Modifier.padding(start = 22.du, top = 26.du))
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 18.dsp, color = Color.White)) { append(b.from.iata) }
@@ -174,9 +174,9 @@ internal fun PassCard(b: Booking, modifier: Modifier, shimmer: Float = 0f, tilt:
             },
             style = FFType.label(18.dsp), maxLines = 1, modifier = Modifier.padding(start = 22.du, top = 54.du, end = 14.du),
         )
-        Text("Seat", style = FFType.label(10.dsp), color = Color(0xFF8E8E93), modifier = Modifier.padding(start = 22.du, top = 108.du))
+        Text(tx("Seat"), style = FFType.label(10.dsp), color = Color(0xFF8E8E93), modifier = Modifier.padding(start = 22.du, top = 108.du))
         Text(b.seat, style = FFType.label(12.8.dsp, FontWeight.SemiBold), color = Color.White, modifier = Modifier.padding(start = 22.du, top = 126.du))
-        Text("${b.minutes} min", style = FFType.label(12.8.dsp, FontWeight.Medium), color = Color.White, modifier = Modifier.padding(start = 132.du, top = 126.du))
+        Text(com.focusflight.core.data.Geo.fmtDuration(b.minutes), style = FFType.label(12.8.dsp, FontWeight.Medium), color = Color.White, modifier = Modifier.padding(start = 132.du, top = 126.du))
     }
 }
 
@@ -250,7 +250,7 @@ internal fun BoxScope.TakeoffChrome(b: Booking, alpha: Float, destTag: Offset?, 
             Row(Modifier.glass(corner = 11.du, tint = Color(0xFF2A2A2D), alpha = 0.88f).padding(horizontal = 10.du, vertical = 5.5.du), verticalAlignment = Alignment.CenterVertically) {
                 Icon(FFIcons.Clock, null, tint = Color.White, modifier = Modifier.size(11.du))
                 Spacer(Modifier.width(6.du))
-                Text("${b.minutes} min", style = FFType.label(9.5.dsp, FontWeight.Medium), color = Color.White)
+                Text(com.focusflight.core.data.Geo.fmtDuration(b.minutes), style = FFType.label(9.5.dsp, FontWeight.Medium), color = Color.White)
             }
         }
     }
@@ -342,7 +342,7 @@ internal fun BoxScope.InFlightChrome(
             contentAlignment = Alignment.Center,
         ) { Icon(FFIcons.Plane, if (dnd) "Airplane mode on" else "Airplane mode off", tint = Color.White, modifier = Modifier.size(20.du).graphicsLayer { rotationZ = 90f }) }
         Spacer(Modifier.height(9.du))
-        MapSquareButton(FFIcons.Window, onWindow, selected = porthole, description = "Window view")
+        MapSquareButton(FFIcons.Window, onWindow, selected = porthole, description = tx("Window view"))
     }
     // right column
     Column(
@@ -377,7 +377,7 @@ internal fun BoxScope.InFlightChrome(
         verticalAlignment = Alignment.Bottom,
     ) {
         Column {
-            Text("Time Remaining", style = FFType.label(13.5.dsp), color = Color(0xFFB4B4B8))
+            Text(tx("Time Remaining"), style = FFType.label(13.5.dsp), color = Color(0xFFB4B4B8))
             Spacer(Modifier.height(4.du))
             Text(buildAnnotatedString {
                 if (remainMs < 60_000) {
@@ -391,7 +391,7 @@ internal fun BoxScope.InFlightChrome(
         }
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
-            Text("Distance Remaining", style = FFType.label(13.5.dsp), color = Color(0xFFB4B4B8))
+            Text(tx("Distance Remaining"), style = FFType.label(13.5.dsp), color = Color(0xFFB4B4B8))
             Spacer(Modifier.height(4.du))
             Text(buildAnnotatedString {
                 withStyle(SpanStyle(fontSize = 24.dsp, fontWeight = FontWeight.SemiBold)) { append("${distanceValue(remainKm, LocalDistanceUnit.current)}") }
@@ -442,14 +442,14 @@ internal fun BoxScope.PausedPanel(f: ActiveFlight, now: Long, confirmEnd: Boolea
             .glass(corner = 22.du, tint = Color(0xFF232325), alpha = 0.96f, elevation = 30.dp).padding(22.du),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Holding pattern", style = FFType.display(20.dsp), color = Color.White)
+        Text(tx("Holding pattern"), style = FFType.display(20.dsp), color = Color.White)
         Spacer(Modifier.height(6.du))
         Text("Paused · ${(f.remainingMs(now) / 60_000).toInt()} min and ${formatDistance((f.booking.distanceKm * (1 - f.progress(now))).toInt(), LocalDistanceUnit.current)} to ${f.booking.to.city}",
             style = FFType.label(10.5.dsp), color = FFColors.Steel200)
         Spacer(Modifier.height(18.du))
-        MetalButton("Resume Flight", onResume, height = 46.du)
+        MetalButton(tx("Resume Flight"), onResume, height = 46.du)
         Spacer(Modifier.height(10.du))
-        GlassButton(if (confirmEnd) "Tap again to end the flight" else "End Flight", onEnd, height = 42.du)
+        GlassButton(if (confirmEnd) tx("Tap again to end the flight") else tx("End Flight"), onEnd, height = 42.du)
     }
 }
 
@@ -469,16 +469,16 @@ internal fun BoxScope.ArrivalCard(b: Booking, canceled: Boolean, focusedSec: Int
     ) {
         Box(Modifier.fillMaxWidth().height(206.du)) {
             Column(Modifier.fillMaxSize().glass(corner = 18.du, tint = Color(0xFF1F1F21), alpha = 0.97f, elevation = 30.dp).padding(20.du)) {
-                Text(if (canceled) "FLIGHT ENDED EARLY" else "WELCOME TO", style = FFType.label(8.8.dsp).copy(letterSpacing = 0.22.em), color = Color(0xFF9C9CA0))
+                Text(if (canceled) tx("FLIGHT ENDED EARLY") else tx("WELCOME TO"), style = FFType.label(8.8.dsp).copy(letterSpacing = 0.22.em), color = Color(0xFF9C9CA0))
                 Spacer(Modifier.height(6.du))
                 Text(if (canceled) "${b.from.iata} → ${b.to.iata}" else b.to.city, style = FFType.display(30.dsp), color = Color.White, maxLines = 1)
                 Text(if (canceled) "Diverted before ${b.to.city}" else "${b.to.iata} · ${b.to.name}", style = FFType.label(10.dsp), color = FFColors.Steel300, maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 Row {
-                    Stat("Focus", "${focusedSec / 60} min", Modifier.weight(1f))
-                    Stat("Distance", formatDistance(km, LocalDistanceUnit.current), Modifier.weight(1f))
-                    Stat("Seat", b.seat, Modifier.weight(0.8f))
-                    Stat("Scenario", b.scenario ?: "—", Modifier.weight(1f))
+                    Stat(tx("Focus"), com.focusflight.core.data.Geo.fmtDuration(focusedSec / 60), Modifier.weight(1f))
+                    Stat(tx("Distance"), formatDistance(km, LocalDistanceUnit.current), Modifier.weight(1f))
+                    Stat(tx("Seat"), b.seat, Modifier.weight(0.8f))
+                    Stat(tx("Scenario"), b.scenario ?: "—", Modifier.weight(1f))
                 }
             }
             // stamp
@@ -490,12 +490,12 @@ internal fun BoxScope.ArrivalCard(b: Booking, canceled: Boolean, focusedSec: Int
                     }
                     .border(2.dp, if (canceled) Color(0xFF9A9A9E) else Color.White, RoundedCornerShape(6.du))
                     .padding(horizontal = 9.du, vertical = 4.du),
-            ) { Text(if (canceled) "CANCELED" else "COMPLETED", style = FFType.label(10.dsp, FontWeight.Bold).copy(letterSpacing = 0.14.em), color = if (canceled) Color(0xFFB0B0B4) else Color.White) }
+            ) { Text(if (canceled) tx("CANCELED") else tx("COMPLETED"), style = FFType.label(10.dsp, FontWeight.Bold).copy(letterSpacing = 0.14.em), color = if (canceled) Color(0xFFB0B0B4) else Color.White) }
         }
         Spacer(Modifier.height(14.du))
         Row(horizontalArrangement = Arrangement.spacedBy(10.du)) {
-            Box(Modifier.weight(1f)) { GlassButton("View Ticket", onTicket, height = 46.du) }
-            Box(Modifier.weight(1f)) { MetalButton("Done", onDone, height = 46.du) }
+            Box(Modifier.weight(1f)) { GlassButton(tx("View Ticket"), onTicket, height = 46.du) }
+            Box(Modifier.weight(1f)) { MetalButton(tx("Done"), onDone, height = 46.du) }
         }
     }
 }

@@ -38,7 +38,7 @@ object FlightRecorder {
         val focused = if (status == FlightStatus.COMPLETED) b.minutes * 60 else (a.elapsedMs(now) / 1000L).toInt()
         val dist = if (status == FlightStatus.COMPLETED) b.distanceKm else (b.distanceKm * a.progress(now)).toInt()
         return Flight(
-            from = b.from, to = b.to, seat = b.seat, cabin = b.cabin.label, plannedMinutes = b.minutes,
+            from = b.from, to = b.to, seat = b.seat, cabin = b.cabin.en, plannedMinutes = b.minutes,
             focusedSeconds = focused, distanceKm = dist, startedAt = a.startedAt, endedAt = now,
             status = status, scenario = b.scenario,
         )

@@ -11,9 +11,9 @@ import java.util.Calendar
 
 /** 05–12 morning · 12–18 afternoon · 18–05 evening (local time). */
 fun greetingFor(hour: Int): String = when (hour) {
-    in 5..11 -> "Good morning!"
-    in 12..17 -> "Good afternoon!"
-    else -> "Good evening!"
+    in 5..11 -> tx("Good morning!")
+    in 12..17 -> tx("Good afternoon!")
+    else -> tx("Good evening!")
 }
 
 @Composable

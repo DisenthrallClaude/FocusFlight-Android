@@ -92,8 +92,8 @@ fun GlobeScreen(place: Place, onBack: () -> Unit) {
             GlassIconButton(FFIcons.Back, onBack, contentDescription = "Back")
             Spacer(Modifier.width(12.du))
             Column {
-                Text("Your Globe", style = FFType.display(22.dsp), color = Color.White)
-                Text("Drag to spin · it returns home by itself", style = FFType.label(9.5.dsp), color = FFColors.Steel300)
+                Text(tx("Your Globe"), style = FFType.display(22.dsp), color = Color.White)
+                Text(tx("Drag to spin · it returns home by itself"), style = FFType.label(9.5.dsp), color = FFColors.Steel300)
             }
         }
         val completed = flights.filter { it.status == FlightStatus.COMPLETED }
@@ -101,10 +101,10 @@ fun GlobeScreen(place: Place, onBack: () -> Unit) {
             Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset(26.du), start = 18.du, end = 18.du).fillMaxWidth()
                 .glass(corner = 18.du, tint = Color(0xFF222224), alpha = 0.9f).padding(16.du),
         ) {
-            GlobeStat("Flights", "${completed.size}", Modifier.weight(1f))
-            GlobeStat("Airports", "${visits.size}", Modifier.weight(1f))
-            GlobeStat("Distance", com.focusflight.core.data.formatDistance(completed.sumOf { it.distanceKm }, LocalDistanceUnit.current), Modifier.weight(1.3f))
-            GlobeStat("Focus", "${completed.sumOf { it.focusedSeconds } / 3600}h ${(completed.sumOf { it.focusedSeconds } / 60) % 60}m", Modifier.weight(1.2f))
+            GlobeStat(tx("Flights"), "${completed.size}", Modifier.weight(1f))
+            GlobeStat(tx("Airports"), "${visits.size}", Modifier.weight(1f))
+            GlobeStat(tx("Distance"), com.focusflight.core.data.formatDistance(completed.sumOf { it.distanceKm }, LocalDistanceUnit.current), Modifier.weight(1.3f))
+            GlobeStat(tx("Focus"), "${completed.sumOf { it.focusedSeconds } / 3600}h ${(completed.sumOf { it.focusedSeconds } / 60) % 60}m", Modifier.weight(1.2f))
         }
     }
 }
@@ -153,17 +153,17 @@ fun AirplaneAskSheet(onChoice: (dnd: Boolean, remember: Boolean) -> Unit, onDism
                 }
                 Spacer(Modifier.width(12.du))
                 Column {
-                    Text("Airplane mode for this flight?", style = FFType.label(15.dsp, FontWeight.SemiBold), color = Color.White)
-                    Text("Do Not Disturb silences notifications until you land.", style = FFType.label(10.5.dsp), color = FFColors.Steel300)
+                    Text(tx("Airplane mode for this flight?"), style = FFType.label(15.dsp, FontWeight.SemiBold), color = Color.White)
+                    Text(tx("Do Not Disturb silences notifications until you land."), style = FFType.label(10.5.dsp), color = FFColors.Steel300)
                 }
             }
             Spacer(Modifier.height(16.du))
-            com.focusflight.core.designsystem.components.MetalButton("Turn on Do Not Disturb", { onChoice(true, rememberIt) }, height = 46.du)
+            com.focusflight.core.designsystem.components.MetalButton(tx("Turn on Do Not Disturb"), { onChoice(true, rememberIt) }, height = 46.du)
             Spacer(Modifier.height(9.du))
-            com.focusflight.core.designsystem.components.GlassButton("Not this time", { onChoice(false, rememberIt) }, height = 42.du)
+            com.focusflight.core.designsystem.components.GlassButton(tx("Not this time"), { onChoice(false, rememberIt) }, height = 42.du)
             Spacer(Modifier.height(12.du))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Remember my choice", style = FFType.label(12.dsp), color = FFColors.Silver100, modifier = Modifier.weight(1f))
+                Text(tx("Remember my choice"), style = FFType.label(12.dsp), color = FFColors.Silver100, modifier = Modifier.weight(1f))
                 com.focusflight.core.designsystem.components.FFSwitch(rememberIt, { rememberIt = it })
             }
         }

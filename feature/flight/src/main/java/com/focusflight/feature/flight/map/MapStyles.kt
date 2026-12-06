@@ -8,7 +8,8 @@ import org.json.JSONObject
  * Terrarium DEM hillshade (AWS open data). Labels: English upper-case with the Chinese name below,
  * CJK glyphs rendered locally by MapLibre (localIdeographFontFamily).
  */
-enum class MapLook(val label: String) { Graphite("Graphite"), Silver("Silver"), Relief("Relief") }
+enum class MapLook(private val en: String) { Graphite("Graphite"), Silver("Silver"), Relief("Relief");
+    val label: String get() = com.focusflight.core.data.tx(en) }
 
 object MapStyles {
     private const val TILES = "https://tiles.openfreemap.org/planet"
@@ -94,7 +95,7 @@ object MapStyles {
             "omt" to (tileTemplate?.let { t -> obj("type" to "vector", "tiles" to JSONArray().put(t), "minzoom" to 0, "maxzoom" to 14,
                 "attribution" to "<a href=\"https://openfreemap.org\">OpenFreeMap</a> © <a href=\"https://www.openmaptiles.org/\">OpenMapTiles</a> Data from <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>") }
                 ?: obj("type" to "vector", "url" to TILES)),
-            "dem" to obj("type" to "raster-dem", "tiles" to JSONArray().put(DEM), "tileSize" to 256, "maxzoom" to 14, "encoding" to "terrarium"),
+            "dem" to obj("type" to "raster-dem", "tiles" to JSONArray().put(DEM), "tileSize" to 128, /* round-2: 256 px terrarium tiles drawn at 128 dp → one zoom finer, crisp relief on high-DPI */ "maxzoom" to 14, "encoding" to "terrarium"),
         )
         return obj("version" to 8, "name" to "FocusFlight ${look.label}", "glyphs" to GLYPHS, "sources" to sources, "layers" to layers).toString()
     }

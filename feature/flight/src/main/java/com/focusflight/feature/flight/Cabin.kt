@@ -134,7 +134,7 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
 
         // header
         Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1B1B1D), Color(0xFF1B1B1D), Color.Transparent))).padding(top = topInset(14.du), start = 17.du, end = 17.du).height(100.du)) {
-            Text("Select Cabin", style = FFType.display(19.5.dsp), color = FFColors.White, modifier = Modifier.padding(top = 6.du))
+            Text(tx("Select Cabin"), style = FFType.display(19.5.dsp), color = FFColors.White, modifier = Modifier.padding(top = 6.du))
             GlassIconButton(FFIcons.Locate, { locate() }, Modifier.align(Alignment.TopEnd), size = 29.du, iconSize = 15.du, contentDescription = "Locate my seat")
             Row(Modifier.align(Alignment.TopStart).padding(top = 47.du).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Row(Modifier.pressable { classMenu = !classMenu }, verticalAlignment = Alignment.CenterVertically) {
@@ -174,19 +174,19 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
                 .padding(start = 18.du, end = 18.du, top = 30.du, bottom = bottomInset(30.du)),
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("Seat ", style = FFType.display(24.dsp), color = FFColors.White)
+                Text(tx("Seat "), style = FFType.display(24.dsp), color = FFColors.White)
                 Text(seat, style = FFType.display(24.dsp), color = FFColors.White)
                 Spacer(Modifier.weight(1f))
-                if (lay.flat) Text("Lie-flat", style = FFType.label(10.dsp, FontWeight.SemiBold), color = FFColors.Steel200, modifier = Modifier.padding(bottom = 5.du))
+                if (lay.flat) Text(tx("Lie-flat"), style = FFType.label(10.dsp, FontWeight.SemiBold), color = FFColors.Steel200, modifier = Modifier.padding(bottom = 5.du))
             }
             Spacer(Modifier.height(20.du))
-            GlassButton("Continue", { pickScenario = true; haptics.pop() }, height = 41.du)
+            GlassButton(tx("Continue"), { pickScenario = true; haptics.pop() }, height = 41.du)
         }
 
         FFBottomSheet(pickScenario, { pickScenario = false }) {
-            Text("What are you focusing on?", style = FFType.display(19.dsp), color = FFColors.White)
+            Text(tx("What are you focusing on?"), style = FFType.display(19.dsp), color = FFColors.White)
             Spacer(Modifier.height(4.du))
-            Text("Your scenario is stamped on the ticket and counted in Stats.", style = FFType.label(10.5.dsp), color = FFColors.Steel300)
+            Text(tx("Your scenario is stamped on the ticket and counted in Stats."), style = FFType.label(10.5.dsp), color = FFColors.Steel300)
             Spacer(Modifier.height(14.du))
             var custom by remember { mutableStateOf("") }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.du), verticalArrangement = Arrangement.spacedBy(8.du)) {
@@ -195,7 +195,7 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
             Spacer(Modifier.height(12.du))
             Row(Modifier.fillMaxWidth().glass(corner = 20.du, tint = Color(0xFF2A2A2D), alpha = 0.95f, elevation = 2.dp).padding(start = 14.du, end = 6.du, top = 5.du, bottom = 5.du), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    if (custom.isEmpty()) Text("Custom…", style = FFType.label(12.dsp), color = FFColors.Steel400)
+                    if (custom.isEmpty()) Text(tx("Custom…"), style = FFType.label(12.dsp), color = FFColors.Steel400)
                     BasicTextField(custom, { custom = it.take(12) }, singleLine = true, textStyle = FFType.label(12.dsp).copy(color = Color.White), cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth())
                 }
                 GlassIconButton(FFIcons.Plus, {
@@ -204,7 +204,7 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
                 }, size = 32.du, iconSize = 14.du, contentDescription = "Add scenario")
             }
             Spacer(Modifier.height(18.du))
-            MetalButton("Board", { pickScenario = false; onBoard(booking.copy(seat = seat, cabin = cabin, scenario = scenario)) }, height = 48.du)
+            MetalButton(tx("Board"), { pickScenario = false; onBoard(booking.copy(seat = seat, cabin = cabin, scenario = scenario)) }, height = 48.du)
         }
     }
 }
