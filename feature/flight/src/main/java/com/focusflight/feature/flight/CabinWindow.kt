@@ -31,7 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GenericShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -174,7 +174,7 @@ internal fun CabinWindowFullscreen(
                 drawRect(Brush.verticalGradient(0f to Color(0xFFE7E4DF), 0.92f to Color(0xFFCFCBC5), 1f to Color(0xFF9D9993), startY = pane.top, endY = bottom),
                     Offset(pane.left, pane.top), Size(pane.width, bottom - pane.top))
                 for (y in 0..((bottom - pane.top) / (14f * density)).toInt()) drawLine(Color.Black.copy(alpha = 0.04f), Offset(pane.left, pane.top + y * 14f * density), Offset(pane.right, pane.top + y * 14f * density), 1f)
-                drawRoundRect(Color(0xFF8C8882), Offset(pane.center.x - winW * 0.09f, bottom - 10f * density), Size(winW * 0.18f, 6f * density), CornerRadius(3f * density))
+                drawRoundRect(Color(0xFF8C8882), Offset((pane.left + pane.width / 2) - winW * 0.09f, bottom - 10f * density), Size(winW * 0.18f, 6f * density), CornerRadius(3f * density))
             }
             // ---- inner pane: frost / condensation at the edge, breathing ----
             val fog = 0.55f + 0.2f * sin(tsec * 0.33f)
@@ -185,7 +185,7 @@ internal fun CabinWindowFullscreen(
                         CornerRadius((pane.topLeftCornerRadius.x - g).coerceAtLeast(1f)), style = Stroke(paneInset * 0.22f))
                 }
                 // frost bloom along the lower edge (ice crystals forming in the cold corner)
-                drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f * fog), Color.Transparent), Offset(pane.center.x, pane.bottom), pane.width * 0.6f),
+                drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f * fog), Color.Transparent), Offset((pane.left + pane.width / 2), pane.bottom), pane.width * 0.6f),
                     Offset(pane.left - pane.width * 0.1f, pane.bottom - pane.height * 0.22f), Size(pane.width * 1.2f, pane.height * 0.44f))
                 // cabin reflection: a soft diagonal sheen and the reading light
                 drawRect(Brush.linearGradient(
@@ -211,8 +211,8 @@ internal fun CabinWindowFullscreen(
             }
             // inner pane rim + breather hole
             drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(pane.left, pane.top), Size(pane.width, pane.height), CornerRadius(pane.topLeftCornerRadius.x), style = Stroke(3f * density))
-            drawCircle(Color.Black.copy(alpha = 0.55f), 2.2f * density, Offset(pane.center.x, pane.bottom - paneInset * 0.9f))
-            drawCircle(Color.White.copy(alpha = 0.25f), 2.2f * density, Offset(pane.center.x, pane.bottom - paneInset * 0.9f), style = Stroke(0.6f * density))
+            drawCircle(Color.Black.copy(alpha = 0.55f), 2.2f * density, Offset((pane.left + pane.width / 2), pane.bottom - paneInset * 0.9f))
+            drawCircle(Color.White.copy(alpha = 0.25f), 2.2f * density, Offset((pane.left + pane.width / 2), pane.bottom - paneInset * 0.9f), style = Stroke(0.6f * density))
         }
         // shade drag handle area: drag along the window to pull the shade
         Box(
