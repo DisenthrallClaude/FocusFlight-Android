@@ -32,6 +32,7 @@ uniform shader content;
 uniform float2 size;
 uniform float radius;
 half4 main(float2 fc) {
+    if (fc.x < 0.0 || fc.y < 0.0 || fc.x > size.x || fc.y > size.y) return half4(0.0);
     float2 c = size * 0.5;
     float2 q = abs(fc - c) - (c - radius);
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius; // <0 inside the rounded pane

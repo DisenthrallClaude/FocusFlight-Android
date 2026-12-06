@@ -95,7 +95,7 @@ adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
 adb shell am start -W -n $PKG/.MainActivity >/dev/null
 sleep 6; dismiss_anr; snap r00_gate
-adb shell input swipe 540 2330 540 1500 260; sleep 0.25; snap r01_gate_mid
+adb shell input swipe 540 2060 540 1250 240; sleep 0.25; snap r01_gate_mid
 sleep 3; snap r02_gate_open
 tap_text "Enter FocusFlight"; sleep 6; snap r03_p1
 tap_text "Start focus flight"; sleep 7; snap r04_p5
@@ -142,7 +142,7 @@ shot "window:City:delta" "extra/window_city" 9
 shot "moon:0" "extra/moon_gate" 6
 shot "moon:0.5" "extra/moon_mid" 6
 shot "moon:1" "extra/moon_open" 8
-shot "moon:vortex" "extra/moon_vortex" 3.0
+shot "moon:vortex" "extra/moon_vortex" 6
 shot "glass" "extra/glass" 5
 shot "seat:Economy:19D" "extra/seat_economy" 5
 shot "seat:Premium:15D" "extra/seat_premium" 5

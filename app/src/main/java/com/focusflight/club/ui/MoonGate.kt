@@ -143,6 +143,7 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
     val stickers = remember { SLOT_SIZES.mapIndexed { i, s -> Sticker(i % 6, s) } }
     val motes = remember { ArrayList<Mote>() }
     var feed by remember { mutableFloatStateOf(0f) }
+    var vortexAt by remember { mutableLongStateOf(0L) }
     val shader = remember { if (Build.VERSION.SDK_INT >= 33) MoonProgram.create() else null }
     val art = remember { StickerArt() }
     val measurer = rememberTextMeasurer()
@@ -176,6 +177,8 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
                     causticTilt += ((0.42f * tanh(dragX / (150f * sx))) - causticTilt) * 0.15f
                 }
                 feed *= Math.pow(0.08, dt.toDouble()).toFloat()
+                // screenshot of the vortex: hold the frame ~0.28 s into the swallow
+                if (freeze != null && freeze < 0f && vortexAt != 0L && t - vortexAt > 280_000_000L) return@withFrameNanos
                 stepStickers(stickers, motes, dt, landed && !leaving, W, H, CY1, R1, sx, onEnter = { feed += it })
             }
         }
@@ -200,9 +203,10 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
         }
         // screenshot of the vortex: plume first, then swallow it, freeze mid-way
         LaunchedEffect(freeze) {
+            if (freeze != null && freeze >= 0.97f) launchPlume(stickers, W, CY1, sx)
             if (freeze != null && freeze < 0f) {
                 p.snapTo(1f); landed = true; launchPlume(stickers, W, CY1, sx); delay(2200)
-                p.snapTo(0.55f); landed = false; leaving = true; startVortex(stickers, W, H)
+                p.snapTo(0.55f); landed = false; leaving = true; startVortex(stickers, W, H); vortexAt = frame
             }
         }
         LaunchedEffect(autopilot) {
@@ -234,39 +238,6 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
             if (gA > 0.01f) drawPlaneGlyph(Offset(cx, cy), R1 * 0.42f, gA)
             // stickers + motes
             drawStickers(stickers, motes, art, sx)
-        }
-
-        // ---- copy ----
-        val wordA = 1f - ss(0.08f, 0.62f, pv)
-        val wordBlur = 13f * ss(0.05f, 0.60f, pv)
-        if (wordA > 0.01f) {
-            Column(Modifier.fillMaxWidth().padding(top = 118.du).graphicsLayer { alpha = wordA }.blur(wordBlur.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("FOCUS FLIGHT", style = FFType.label(11.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.42.em), color = FFColors.BrassLight.copy(alpha = 0.9f))
-                Spacer(Modifier.height(10.du))
-                Text(tx("Every focus is a flight"), style = FFType.display(30.dsp), color = Color.White, textAlign = TextAlign.Center)
-            }
-        }
-        val hintA = 1f - ss(0.06f, 0.30f, pv)
-        if (hintA > 0.01f) {
-            Text(
-                tx("Swipe up to lift the moon"), style = FFType.label(12.dsp, FontWeight.Medium).copy(letterSpacing = 0.06.em), color = Color.White.copy(alpha = 0.72f),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.du).graphicsLayer { alpha = hintA * (0.6f + 0.4f * sin(time * 2.2f)); translationY = -0.04f * r * caustic }
-                    .blur((12f * (1f - hintA)).dp),
-            )
-        }
-        if (copyIn.value > 0.01f) {
-            val k = copyIn.value
-            Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 150.du).graphicsLayer { alpha = k }.blur((14f * (1f - k)).dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(tx("Cleared for departure"), style = FFType.display(26.dsp), color = Color.White, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(10.du))
-                WipeLines(listOf(tx("Pick a destination within reach."), tx("Tear your boarding pass."), tx("Fly until you land — focused.")), reduceMotion)
-            }
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 70.du, start = 40.du, end = 40.du).graphicsLayer { alpha = k; translationY = (1f - k) * 24f * density }) {
-                MetalButton(tx("Enter FocusFlight"), { FFAudio.play(Sfx.SeatbeltClick); onEnter() }, height = 50.du)
-            }
         }
 
         // ---- gesture: 1:1 carry, rubber band, velocity-fed spring ----
@@ -308,6 +279,39 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
                 }
             },
         )
+        // ---- copy ----
+        val wordA = 1f - ss(0.08f, 0.62f, pv)
+        val wordBlur = 13f * ss(0.05f, 0.60f, pv)
+        if (wordA > 0.01f) {
+            Column(Modifier.fillMaxWidth().padding(top = 118.du).graphicsLayer { alpha = wordA }.blur(wordBlur.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("FOCUS FLIGHT", style = FFType.label(11.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.42.em), color = FFColors.BrassLight.copy(alpha = 0.9f))
+                Spacer(Modifier.height(10.du))
+                Text(tx("Every focus is a flight"), style = FFType.display(30.dsp), color = Color.White, textAlign = TextAlign.Center)
+            }
+        }
+        val hintA = 1f - ss(0.06f, 0.30f, pv)
+        if (hintA > 0.01f) {
+            Text(
+                tx("Swipe up to lift the moon"), style = FFType.label(12.dsp, FontWeight.Medium).copy(letterSpacing = 0.06.em), color = Color.White.copy(alpha = 0.72f),
+                modifier = Modifier.align(Alignment.TopCenter).offset { androidx.compose.ui.unit.IntOffset(0, (H - R0 - 64f * sy).toInt()) }.graphicsLayer { alpha = hintA * (0.6f + 0.4f * sin(time * 2.2f)); translationY = -0.04f * r * caustic }
+                    .blur((12f * (1f - hintA)).dp),
+            )
+        }
+        if (copyIn.value > 0.01f) {
+            val k = copyIn.value
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 150.du).graphicsLayer { alpha = k }.blur((14f * (1f - k)).dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(tx("Cleared for departure"), style = FFType.display(26.dsp), color = Color.White, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(10.du))
+                WipeLines(listOf(tx("Pick a destination within reach."), tx("Tear your boarding pass."), tx("Fly until you land — focused.")), reduceMotion)
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 70.du, start = 40.du, end = 40.du).graphicsLayer { alpha = k; translationY = (1f - k) * 24f * density }) {
+                MetalButton(tx("Enter FocusFlight"), { FFAudio.play(Sfx.SeatbeltClick); onEnter() }, height = 50.du)
+            }
+        }
+
         // tap the button itself once open
         if (landed && freeze == null) Box(
             Modifier.offset { androidx.compose.ui.unit.IntOffset((cx - R1).toInt(), (cy - R1).toInt()) }
@@ -699,7 +703,7 @@ half4 main(float2 fc) {
     float fres = pow(1.0 - z, 3.0);
     col += float3(0.78, 0.86, 1.0) * fres * 0.55;
     float3 H = normalize(L + float3(0.0, 0.0, 1.0));
-    col += float3(1.0) * pow(max(dot(n, H), 0.0), 90.0) * 0.55;
+    col += float3(1.0) * pow(max(dot(n, H), 0.0), 40.0) * 0.16;
     col += float3(0.9, 0.95, 1.0) * smoothstep(0.965, 1.0, r) * 0.35;
     // force-driven caustic crescent on the crown, split into spectral fringes
     float2 cd = normalize(float2(tilt, -1.0));

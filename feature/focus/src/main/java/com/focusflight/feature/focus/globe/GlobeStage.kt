@@ -77,6 +77,8 @@ fun GlobeStage(
     /** HomeMapStyle ordinal: 0 Terra · 1 Graphite · 2 Silver · 3 Satellite · 4 City (AGSL globe). */
     style: Int = 0,
     routes: List<GlobeRoute> = emptyList(),
+    /** Major airports drawn as fine glowing city points (home globe). */
+    cities: List<Pair<Double, Double>> = emptyList(),
     preview: (@Composable () -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
@@ -179,6 +181,25 @@ fun GlobeStage(
             drawAtmosphere(Offset(w / 2f, cy), radius)
         }
 
+        // --- city points: tiny, crisp, brighter on the night side (same light as the AGSL globe) ---
+        if (cities.isNotEmpty()) {
+            Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
+                val m = worldFromView(state.renderLat, state.renderLon)
+                val lw = mulRows(m, globeLightView(style))
+                for ((la, lo) in cities) {
+                    val pr = GlobeMath.project(la, lo, state.renderLat.toDouble(), state.renderLon.toDouble(), w, h, cy)
+                    if (pr.facing < 0.12f) continue
+                    val a = Math.toRadians(la); val b = Math.toRadians(lo)
+                    val sun = (kotlin.math.cos(a) * kotlin.math.sin(b) * lw[0] + kotlin.math.sin(a) * lw[1] + kotlin.math.cos(a) * kotlin.math.cos(b) * lw[2]).toFloat()
+                    val night = ((0.1f - sun) / 0.3f).coerceIn(0f, 1f)
+                    val vis = ((pr.facing - 0.12f) / 0.3f).coerceIn(0f, 1f)
+                    val c = Offset(pr.x, pr.y)
+                    drawCircle(com.focusflight.core.designsystem.FFColors.BrassLight.copy(alpha = (0.10f + 0.25f * night) * vis), (2.6f + 2f * night) * density * 0.6f, c)
+                    drawCircle(Color.White.copy(alpha = (0.45f + 0.5f * night) * vis), 0.9f * density, c)
+                }
+            }
+        }
+
         // --- flown routes (explore mode) ---
         if (routes.isNotEmpty()) {
             val dash = rememberInfiniteTransition(label = "dash").animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "d")
@@ -235,6 +256,7 @@ fun GlobeStage(
 data class GlobeRoute(val fromLat: Double, val fromLon: Double, val toLat: Double, val toLon: Double, val completed: Boolean)
 
 private fun DrawScope.drawRoute(r: GlobeRoute, vLat: Double, vLon: Double, w: Float, h: Float, cy: Float, u: Float, dash: Float) {
+    drawArcRoute(r, vLat, vLon, w, h, cy, u, dash)
     val n = 48
     val path = androidx.compose.ui.graphics.Path()
     var started = false
@@ -308,4 +330,29 @@ private fun DrawScope.drawPin(c: Offset, u: Float, pulse: Float, vis: Float) {
     // black core with inner shading
     drawCircle(Color(0xFF050505), radius = 6.9f * u, center = c, alpha = vis)
     drawCircle(Color.White.copy(alpha = 0.10f * vis), radius = 6.9f * u, center = c, style = Stroke(0.6f * u))
+}
+
+
+/** Round 3: the route lifted off the surface as a great-circle arc (height ∝ distance), brass glow + comet. */
+private fun DrawScope.drawArcRoute(r: GlobeRoute, vLat: Double, vLon: Double, w: Float, h: Float, cy: Float, u: Float, phase: Float) {
+    val n = 56
+    val km = com.focusflight.core.data.Geo.distanceKm(r.fromLat, r.fromLon, r.toLat, r.toLon)
+    val lift = (km / 20000.0).coerceIn(0.01, 0.12)
+    val pts = ArrayList<Offset?>(n + 1)
+    for (i in 0..n) {
+        val f = i / n.toDouble()
+        val (la, lo) = com.focusflight.core.data.Geo.interpolate(r.fromLat, r.fromLon, r.toLat, r.toLon, f)
+        val alt = 1.0 + lift * kotlin.math.sin(Math.PI * f)
+        pts += GlobeMath.projectPoint(la, lo, alt, vLat, vLon, w, h, cy)
+    }
+    val path = androidx.compose.ui.graphics.Path(); var started = false
+    for (p in pts) { if (p == null) { started = false; continue }; if (!started) { path.moveTo(p.x, p.y); started = true } else path.lineTo(p.x, p.y) }
+    val brass = com.focusflight.core.designsystem.FFColors.Brass
+    drawPath(path, brass.copy(alpha = 0.10f), style = Stroke(7f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    drawPath(path, brass.copy(alpha = 0.55f), style = Stroke(1.3f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    val k = ((phase * n).toInt()).coerceIn(0, n)
+    pts.getOrNull(k)?.let { c ->
+        drawCircle(Brush.radialGradient(listOf(com.focusflight.core.designsystem.FFColors.BrassLight.copy(alpha = 0.9f), Color.Transparent), c, 7f * u), 7f * u, c)
+        drawCircle(Color.White, 1.6f * u, c)
+    }
 }

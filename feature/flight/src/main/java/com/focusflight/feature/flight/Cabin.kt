@@ -97,7 +97,7 @@ private class CabinLayout(val rows: IntRange, val cols: List<Pair<Char, Float>>,
 
 private fun layout(c: Cabin) = when (c) {
     Cabin.First -> CabinLayout(1..3, listOf('A' to 95f, 'E' to 187.5f, 'K' to 280f), 92f, 1.45f, true, setOf("2A"))
-    Cabin.Business -> CabinLayout(5..12, listOf('A' to 88f, 'D' to 163f, 'G' to 212f, 'K' to 285f), 74f, 1.15f, true, setOf("6D", "8K", "10A"))
+    Cabin.Business -> CabinLayout(5..12, listOf('A' to 86f, 'D' to 155f, 'G' to 220f, 'K' to 289f), 74f, 1.15f, true, setOf("6D", "8K", "10A"))
     Cabin.Premium -> CabinLayout(14..16, listOf('A' to 88f, 'D' to 163f, 'G' to 212f, 'K' to 285f), 66f, 1.0f, false, setOf("15G"))
     Cabin.Economy -> CabinLayout(17..40, listOf('A' to 88f, 'D' to 163f, 'G' to 212f, 'K' to 285f), 65f, 1.0f, false, setOf("18A", "21K", "23D", "24G", "27A", "30K", "33D"))
 }
@@ -227,7 +227,7 @@ private fun seatGeometry(lay: CabinLayout, cabin: Cabin): List<SeatGeo> {
     lay.rows.forEachIndexed { i, r ->
         val y = 42f + i * lay.pitch * k
         lay.cols.forEachIndexed { ci, (c, x) ->
-            val w = when (cabin) { Cabin.Economy -> 44f; Cabin.Premium -> 50f; Cabin.Business -> 58f; Cabin.First -> 82f }
+            val w = when (cabin) { Cabin.Economy -> 44f; Cabin.Premium -> 46f; Cabin.Business -> 56f; Cabin.First -> 82f }
             val h = when (cabin) { Cabin.Economy -> 54f; Cabin.Premium -> 58f; Cabin.Business -> lay.pitch * k * 0.9f; Cabin.First -> lay.pitch * k * 0.9f }
             out += SeatGeo("$r$c", Rect(x - w / 2, y + 2f, x + w / 2, y + 2f + h), ci, r)
         }

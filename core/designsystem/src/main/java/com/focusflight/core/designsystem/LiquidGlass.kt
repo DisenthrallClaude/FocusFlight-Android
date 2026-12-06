@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
@@ -161,7 +162,7 @@ fun Modifier.liquidLens(st: LiquidPress, strength: Float = 1f): Modifier = this
         drawContent()
         val at = st.at.takeIf { it != Offset.Unspecified } ?: center
         val rr = st.ripple.value
-        if (rr < 0.999f) {
+        if (rr < 0.999f) clipRect {
             val rad = max(size.width, size.height) * (0.2f + 1.05f * rr)
             drawCircle(
                 Brush.radialGradient(0f to Color.Transparent, 0.74f to Color.Transparent, 0.9f to Color.White.copy(alpha = 0.13f * (1f - rr) * strength), 1f to Color.Transparent, center = at, radius = rad),
@@ -249,11 +250,13 @@ uniform float2 size;
 uniform float2 press;
 uniform float depth;
 half4 main(float2 fc) {
+    // the effect's output is unbounded and `content` clamps at its edges: stay inside the control
+    if (fc.x < 0.0 || fc.y < 0.0 || fc.x > size.x || fc.y > size.y) return half4(0.0);
     float2 d = fc - press;
     float R = max(size.x, size.y) * 0.5;
     float k = depth * exp(-dot(d, d) / (R * R));
     // magnify toward the press point (a drop of water acting as a lens)
-    return content.eval(press + d * (1.0 - 0.10 * k));
+    return content.eval(clamp(press + d * (1.0 - 0.10 * k), float2(0.5), size - 0.5));
 }
 """
 

@@ -63,4 +63,26 @@ object GlobeMath {
         val facing = (x * toCam[0] + y * toCam[1] + z * toCam[2]) / len
         return Projection(((ndcX * 0.5 + 0.5) * w).toFloat(), (cy - ndcY * h / 2.0).toFloat(), facing.toFloat())
     }
+
+    /** Projects a point at radius [alt] (1 = surface); null when hidden behind the globe. */
+    fun projectPoint(lat: Double, lon: Double, alt: Double, viewLat: Double, viewLon: Double, w: Float, h: Float, cy: Float): androidx.compose.ui.geometry.Offset? {
+        val la = Math.toRadians(lat); val lo = Math.toRadians(lon)
+        var x = alt * cos(la) * sin(lo); var y = alt * sin(la); var z = alt * cos(la) * cos(lo)
+        val b = Math.toRadians(-viewLon)
+        val x1 = x * cos(b) + z * sin(b); val z1 = -x * sin(b) + z * cos(b); x = x1; z = z1
+        val a = Math.toRadians(viewLat)
+        val y2 = y * cos(a) - z * sin(a); val z2 = y * sin(a) + z * cos(a); y = y2; z = z2
+        val d = cameraDistance(w, h)
+        // occlusion: the ray from the camera to the point must not pass through the unit sphere first
+        val dx = x; val dy = y; val dz = z - d
+        val len = sqrt(dx * dx + dy * dy + dz * dz)
+        val ux = dx / len; val uy = dy / len; val uz = dz / len
+        val bb = d * uz // dot(o, u) with o = (0,0,d)
+        val disc = bb * bb - (d * d - 1.0)
+        if (disc > 0) { val t = -bb - sqrt(disc); if (t > 0 && t < len - 1e-4) return null }
+        val ez = d - z
+        val ndcY = (y / ez) / tanHalf
+        val ndcX = (x / ez) / (tanHalf * (w / h))
+        return androidx.compose.ui.geometry.Offset(((ndcX * 0.5 + 0.5) * w).toFloat(), (cy - ndcY * h / 2.0).toFloat())
+    }
 }

@@ -208,9 +208,9 @@ fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit)
         ) { MemberCardFace(state, Offset(tilt.x, tilt.y), compact = true) }
         Canvas(Modifier.fillMaxSize()) { drawEnvelope(flap.value, seal.value, breathe) }
         // address block
-        Column(Modifier.padding(start = 26.du, top = 0.du).align(Alignment.CenterStart).graphicsLayer { alpha = 1f - card.value }) {
+        Column(Modifier.padding(start = 24.du, bottom = 22.du).align(Alignment.BottomStart).fillMaxWidth(0.62f).graphicsLayer { alpha = 1f - card.value }) {
             Text(tx("BY AIR MAIL · PAR AVION"), style = FFType.label(7.6.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.18.em), color = FFColors.OceanLight)
-            Spacer(Modifier.height(10.du))
+            Spacer(Modifier.height(6.du))
             Text(tx("To the passenger in seat"), style = FFType.label(9.dsp), color = Color(0xFF6B6255))
             Text(state.username ?: tx("Guest"), style = FFType.display(20.dsp), color = Color(0xFF2A2621))
             Spacer(Modifier.height(4.du))
@@ -232,7 +232,7 @@ private fun DrawScope.drawEnvelope(flapOpen: Float, seal: Float, breathe: Float)
     // shadow under the envelope
     drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(6f, 14f), Size(w - 12f, h - 4f), r)
     clipPath(body) {
-        paperFill(Ivory, 0.6f)
+        paperFill(Ivory, 0.32f)
         // gentle top light + vignette = a sheet lit from above
         drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent, Color(0x33000000))))
         drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x2A2D2010)), Offset(w * 0.5f, h * 0.45f), w * 0.75f))
