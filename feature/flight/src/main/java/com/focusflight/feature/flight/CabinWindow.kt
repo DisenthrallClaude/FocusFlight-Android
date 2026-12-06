@@ -111,14 +111,16 @@ internal fun CabinWindowFullscreen(
         val head = Offset(sin(tsec * 0.21f) * 5f, sin(tsec * 0.17f + 1f) * 4f) // slow head sway (px)
         // ---- the outside, seen through the glass (drawn first, clipped to the pane) ----
         val paneInset = winW * 0.085f
+        val dens = androidx.compose.ui.platform.LocalDensity.current
         Box(
-            Modifier.fillMaxSize().clip(GenericShape { _, _ ->
-                addRoundRect(RoundRect(left + paneInset, top + paneInset, left + winW - paneInset, top + winH - paneInset, CornerRadius(r - paneInset)))
-            }).graphicsLayer {
-                val z = 1.18f - 0.18f * k // refocus
-                scaleX = z; scaleY = z
-                translationX = head.x * 2.5f; translationY = head.y * 2.5f
-            },
+            Modifier.offset { androidx.compose.ui.unit.IntOffset((left + paneInset).toInt(), (top + paneInset).toInt()) }
+                .size(with(dens) { (winW - 2 * paneInset).toDp() }, with(dens) { (winH - 2 * paneInset).toDp() })
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(with(dens) { (r - paneInset).toDp() }))
+                .graphicsLayer {
+                    val z = 1.18f - 0.18f * k // refocus
+                    scaleX = z; scaleY = z
+                    translationX = head.x * 2.5f; translationY = head.y * 2.5f
+                },
         ) {
             when (view) {
                 PortholeView.City -> CityWindow(scene, course, now, day)
@@ -238,9 +240,9 @@ internal fun CabinWindowFullscreen(
                     val sel = v == view
                     Box(
                         Modifier.glass(corner = 18.du, tint = if (sel) Color(0xFFE9E9EC) else Color(0xFF1E1E21), alpha = if (sel) 0.95f else 0.78f, elevation = 8.dp)
-                            .pressable { onView(v) }.padding(horizontal = 16.du, vertical = 10.du),
+                            .pressable { onView(v) }.padding(horizontal = 11.du, vertical = 10.du),
                     ) {
-                        Text(v.label.uppercase(), style = FFType.label(9.dsp, FontWeight.Bold).copy(letterSpacing = 0.16.em), color = if (sel) Color(0xFF151517) else Color.White)
+                        Text(v.label.uppercase(), maxLines = 1, softWrap = false, style = FFType.label(8.dsp, FontWeight.Bold).copy(letterSpacing = 0.1.em), color = if (sel) Color(0xFF151517) else Color.White)
                     }
                 }
             }
