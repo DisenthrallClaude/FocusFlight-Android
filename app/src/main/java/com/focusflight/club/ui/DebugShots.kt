@@ -73,6 +73,20 @@ fun DebugShot(spec: String, onExit: () -> Unit) {
             seat = parts.getOrElse(2) { "19D" }), onBack = onExit, onBoard = {})
         "member" -> com.focusflight.feature.archive.MembershipPage(onBack = onExit)
         "glass" -> GlassShowcase()
+        "quota" -> Box(Modifier.fillMaxSize().background(Color.Black)) { QuotaSheet(com.focusflight.core.network.MemberState(used = 1), onDismiss = onExit, onMembership = {}) }
+        "archive" -> com.focusflight.feature.archive.ArchiveScreen()
+        "globe" -> {
+            val st = rememberGlobeStateCompat()
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                Starfield(Modifier.fillMaxSize())
+                com.focusflight.feature.focus.globe.GlobeStage(st, style = parts.getOrNull(1)?.toIntOrNull() ?: 0, interactive = false)
+            }
+        }
+        "map" -> {
+            remember(spec) { FlightSession.start(booking); 0 }
+            FlightJourneyScreen(intro = false, onExit = onExit, freezeAt = Take.END, freezeProgress = 0.3f,
+                lookOverride = runCatching { com.focusflight.feature.flight.map.MapLook.valueOf(parts.getOrElse(1) { "Graphite" }) }.getOrNull())
+        }
         "tear" -> BoardingScreen(booking, onBack = onExit, onTorn = {}, startCheckedIn = true, freezeTear = parts.getOrNull(1)?.toFloatOrNull() ?: 0.55f)
         "fall" -> BoardingScreen(booking, onBack = onExit, onTorn = {}, startCheckedIn = true, freezeTear = 1f, freezeFall = parts.getOrNull(1)?.toFloatOrNull() ?: 0.4f)
         else -> BoardingScreen(booking, onBack = onExit, onTorn = {})
@@ -111,3 +125,6 @@ fun GlassShowcase() {
         }
     }
 }
+
+@Composable
+private fun rememberGlobeStateCompat() = com.focusflight.feature.focus.globe.rememberGlobeState(31.2304, 121.4737)

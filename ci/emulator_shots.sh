@@ -67,6 +67,58 @@ adb shell input swipe 540 1900 540 500 600
 sleep 1.5; adb exec-out screencap -p > shots/p4_archive_lower2.png
 timeout 30 adb shell dumpsys notification --noredact > shots/notifications.txt || true
 
+
+# ---------------------------------------------------------------- real (non-demo) tap-through: P1 → P11
+# Round 3 regression for "Board does nothing": every step is a real tap / swipe found through the UI tree.
+mkdir -p shots/real
+ui_xy() {  # ui_xy "<text or content-desc>" → "x y" of the first matching node
+  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  python3 - "$1" <<'PY'
+import re, sys
+want = sys.argv[1]
+s = open("/tmp/ui.xml", encoding="utf-8", errors="ignore").read()
+for m in re.finditer(r'<node [^>]*>', s):
+    n = m.group(0)
+    t = re.search(r' text="([^"]*)"', n); d = re.search(r'content-desc="([^"]*)"', n)
+    if (t and t.group(1) == want) or (d and d.group(1) == want):
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            x0, y0, x1, y1 = map(int, b.groups()); print((x0 + x1) // 2, (y0 + y1) // 2); break
+PY
+}
+tap_text() { local xy; for i in 1 2 3 4 5 6; do xy=$(ui_xy "$1"); [ -n "$xy" ] && break; sleep 1.5; done
+  if [ -z "$xy" ]; then echo "REAL-FLOW: '$1' not found" | tee -a shots/real/log.txt; return 1; fi
+  echo "REAL-FLOW: tap '$1' at $xy" | tee -a shots/real/log.txt; adb shell input tap $xy; }
+snap() { adb exec-out screencap -p > "shots/real/$1.png"; echo "REAL-FLOW: shot $1" >> shots/real/log.txt; }
+adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
+for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
+adb shell am start -W -n $PKG/.MainActivity >/dev/null
+sleep 6; dismiss_anr; snap r00_gate
+adb shell input swipe 540 2330 540 1500 260; sleep 0.25; snap r01_gate_mid
+sleep 3; snap r02_gate_open
+tap_text "Enter FocusFlight"; sleep 6; snap r03_p1
+tap_text "Start focus flight"; sleep 7; snap r04_p5
+tap_text "Start Focus Flight"; sleep 4; snap r05_p6
+tap_text "Check in"; sleep 3; snap r06_p7
+HXY=$(ui_xy "Swipe along the line to tear"); HY=$(echo $HXY | cut -d' ' -f2)
+if [ -n "$HY" ]; then TY=$((HY - 190)); adb shell input swipe 90 $TY 1010 $TY 1400; echo "REAL-FLOW: tear swipe y=$TY" >> shots/real/log.txt; fi
+sleep 0.6; snap r07_p7_torn
+sleep 3; snap r08_p8
+tap_text "Continue"; sleep 2; snap r09_p8_scenario
+tap_text "Board"; sleep 2; snap r10_after_board
+if tap_text "Not this time"; then echo "REAL-FLOW: airplane-mode sheet answered" >> shots/real/log.txt; fi
+sleep 2; snap r11_p9
+sleep 4; snap r12_p10
+sleep 9; snap r13_p11
+sleep 4; snap r14_p11b
+if [ -n "$(ui_xy 'Time Remaining')" ]; then echo "REAL-FLOW: RESULT PASS reached P11" | tee -a shots/real/log.txt; else echo "REAL-FLOW: RESULT FAIL no P11" | tee -a shots/real/log.txt; fi
+# daily limit: one flight today → back home and try again → quota sheet
+adb shell input keyevent KEYCODE_BACK; sleep 3
+tap_text "Start focus flight"; sleep 6; tap_text "Start Focus Flight"; sleep 4; tap_text "Check in"; sleep 3
+HXY=$(ui_xy "Swipe along the line to tear"); HY=$(echo $HXY | cut -d' ' -f2); [ -n "$HY" ] && adb shell input swipe 90 $((HY - 190)) 1010 $((HY - 190)) 1400
+sleep 4; tap_text "Continue"; sleep 2; tap_text "Board"; sleep 2; snap r15_quota
+
 # deterministic single-screen captures (see DebugShots.kt)
 shot() {
   adb shell am force-stop $PKG; sleep 1
@@ -87,6 +139,22 @@ shot "p6" "extra/p6_pass" 5
 shot "window:Clouds" "extra/window_clouds" 9
 shot "window:Rainbow" "extra/window_rainbow" 9
 shot "window:City:delta" "extra/window_city" 9
+shot "moon:0" "extra/moon_gate" 6
+shot "moon:0.5" "extra/moon_mid" 6
+shot "moon:1" "extra/moon_open" 8
+shot "moon:vortex" "extra/moon_vortex" 3.0
+shot "glass" "extra/glass" 5
+shot "seat:Economy:19D" "extra/seat_economy" 5
+shot "seat:Premium:15D" "extra/seat_premium" 5
+shot "seat:Business:8D" "extra/seat_business" 5
+shot "seat:First:1E" "extra/seat_first" 5
+shot "archive" "extra/archive_letter" 6
+shot "member" "extra/member_card" 6
+shot "quota" "extra/quota" 4
+for g in 0 1 2 3 4; do shot "globe:$g" "extra/globe_$g" 9; done
+shot "map:Satellite" "extra/map_satellite" 14
+shot "map:Streets" "extra/map_streets" 14
+shot "map:Graphite" "extra/map_graphite" 14
 adb shell am force-stop $PKG
 timeout 60 adb logcat -d > shots/logcat.txt
 timeout 30 adb shell dumpsys gfxinfo $PKG > shots/gfxinfo.txt || true

@@ -26,6 +26,23 @@ jobs:
         with:
           name: apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      # Release APK. Signed in CI only when the repository secrets exist (FF_KEYSTORE_B64 = base64 of the
+      # PKCS12 release keystore, FF_KEYSTORE_PASSWORD, FF_KEY_ALIAS); otherwise it is built unsigned and
+      # signed offline with the same key (work/tools/sign.sh) so every release can update the previous one.
+      - name: Assemble release APK
+        env:
+          FF_KEYSTORE_B64: ${{ secrets.FF_KEYSTORE_B64 }}
+          FF_KEYSTORE_PASSWORD: ${{ secrets.FF_KEYSTORE_PASSWORD }}
+          FF_KEY_ALIAS: ${{ secrets.FF_KEY_ALIAS }}
+        run: |
+          if [ -n "$FF_KEYSTORE_B64" ]; then echo "$FF_KEYSTORE_B64" | base64 -d > $RUNNER_TEMP/ff.jks; export FF_KEYSTORE_PATH=$RUNNER_TEMP/ff.jks; fi
+          ./gradlew :app:assembleRelease --stacktrace
+          rm -f $RUNNER_TEMP/ff.jks
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-release
+          path: app/build/outputs/apk/release/*.apk
       - name: Roborazzi screenshots
         id: shots
         continue-on-error: true

@@ -124,6 +124,8 @@ fun FlightJourneyScreen(
     freezeProgress: Float? = null,
     /** Screenshot hook: open the cabin window on this view. */
     openWindow: com.focusflight.core.data.PortholeView? = null,
+    /** Screenshot hook: force a map look. */
+    lookOverride: MapLook? = null,
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -147,7 +149,7 @@ fun FlightJourneyScreen(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var mode by remember { mutableStateOf(ViewMode.Follow) }
     var look by remember { mutableStateOf(MapLook.Graphite) }
-    LaunchedEffect(prefs.flightMapLook) { MapLook.entries.firstOrNull { it.name == prefs.flightMapLook }?.let { look = it } }
+    LaunchedEffect(prefs.flightMapLook, lookOverride) { (lookOverride ?: MapLook.entries.firstOrNull { it.name == prefs.flightMapLook })?.let { look = it } }
     var fullscreen by remember { mutableStateOf(false) }
     var porthole by remember { mutableStateOf(openWindow != null) }
     var windowFull by remember { mutableStateOf(openWindow != null) }
