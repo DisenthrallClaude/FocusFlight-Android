@@ -192,6 +192,8 @@ internal object LinearStreaks {
 /** Primary CTA: milky liquid glass with a dark label (was brushed silver until round 3). */
 @Composable
 fun MetalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 60.du, enabled: Boolean = true) {
+    // round 3: every bottom CTA grows ~12 % (users asked for bigger buttons on every page)
+    @Suppress("NAME_SHADOWING") val height = height * 1.12f
     val haptics = rememberHaptics()
     val src = remember { MutableInteractionSource() }
     val lp = com.focusflight.core.designsystem.rememberLiquidPress(src)
@@ -207,13 +209,14 @@ fun MetalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
             .clickable(src, null, enabled = enabled, role = Role.Button) { haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Confirm); onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = FFType.label(16.dsp, FontWeight.SemiBold), color = Color(0xFF121214))
+        Text(text, style = FFType.label(17.dsp, FontWeight.SemiBold), color = Color(0xFF121214))
     }
 }
 
 /** Secondary CTA: smoky liquid glass (P8 "Continue"). */
 @Composable
 fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 46.du, enabled: Boolean = true) {
+    @Suppress("NAME_SHADOWING") val height = height * 1.12f
     val haptics = rememberHaptics()
     val src = remember { MutableInteractionSource() }
     val lp = com.focusflight.core.designsystem.rememberLiquidPress(src)
@@ -226,7 +229,7 @@ fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
             .liquidGlassSurface(height / 2, lp, light = 0.12f, tint = Color(0xFF34343A))
             .clickable(src, null, enabled = enabled, role = Role.Button) { haptics.select(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Tap); onClick() },
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = FFType.label(15.dsp, FontWeight.SemiBold), color = FFColors.White) }
+    ) { Text(text, style = FFType.label(15.5.dsp, FontWeight.SemiBold), color = FFColors.White) }
 }
 
 @Composable

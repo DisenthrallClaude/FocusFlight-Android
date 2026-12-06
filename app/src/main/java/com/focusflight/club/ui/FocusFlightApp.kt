@@ -174,7 +174,7 @@ fun FocusFlightApp(
     }
     fun board(b: Booking) {
         com.focusflight.core.network.Membership.rollMonth()
-        if (!demo && !member.canFly) { quotaPrompt = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Error); return }
+        if (!demo && !com.focusflight.core.network.Membership.canFlyNow()) { quotaPrompt = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Error); return }
         when (prefs.airplaneMode) {
             AirplaneMode.On -> launch(b, true)
             AirplaneMode.Off -> launch(b, false)

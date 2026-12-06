@@ -446,13 +446,13 @@ private fun SettingsPage(onBack: () -> Unit, onMembership: () -> Unit = {}) {
             })
         }
         Spacer(Modifier.height(16.du))
-        Text(tx("ACCOUNT & UPDATES"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Text(tx("PLAN & UPDATES"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
         Spacer(Modifier.height(8.du))
         val ctxU = androidx.compose.ui.platform.LocalContext.current
         val member by com.focusflight.core.network.Membership.state.collectAsState()
         var updMsg by remember { mutableStateOf<String?>(null) }
         GlassGroup {
-            GroupRow(tx("Membership"), icon = FFIcons.Sparkle, value = if (member.isMember) tx("Member") else tx("Free") + " · ${member.remaining.coerceAtMost(5)}/5", onClick = onMembership)
+            GroupRow(tx("Member card"), icon = FFIcons.Sparkle, value = if (member.isMember) tx("Member") else tx("Free") + " · " + tx("1 flight a day"), onClick = onMembership)
             GroupDivider(); GroupRow(tx("Check for updates automatically"), icon = FFIcons.Clock, trailing = { FFSwitch(s.autoUpdate, { v -> set { it.copy(autoUpdate = v) } }) })
             GroupDivider(); GroupRow(tx("Check for updates"), icon = FFIcons.Takeoff, value = updMsg, onClick = {
                 updMsg = tx("Checking…")

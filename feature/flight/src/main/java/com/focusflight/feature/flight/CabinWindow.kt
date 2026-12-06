@@ -116,6 +116,7 @@ internal fun CabinWindowFullscreen(
             Modifier.offset { androidx.compose.ui.unit.IntOffset((left + paneInset).toInt(), (top + paneInset).toInt()) }
                 .size(with(dens) { (winW - 2 * paneInset).toDp() }, with(dens) { (winH - 2 * paneInset).toDp() })
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(with(dens) { (r - paneInset).toDp() }))
+                .acrylicRefraction(r - paneInset)
                 .graphicsLayer {
                     val z = 1.18f - 0.18f * k // refocus
                     scaleX = z; scaleY = z
@@ -216,6 +217,12 @@ internal fun CabinWindowFullscreen(
             drawCircle(Color.Black.copy(alpha = 0.55f), 2.2f * density, Offset((pane.left + pane.width / 2), pane.bottom - paneInset * 0.9f))
             drawCircle(Color.White.copy(alpha = 0.25f), 2.2f * density, Offset((pane.left + pane.width / 2), pane.bottom - paneInset * 0.9f), style = Stroke(0.6f * density))
         }
+        // round 3: ice crystals, breathing condensation, micro-scratches and the cabin's reflection on the pane
+        Box(
+            Modifier.offset { androidx.compose.ui.unit.IntOffset((left + paneInset).toInt(), (top + paneInset).toInt()) }
+                .size(with(dens) { (winW - 2 * paneInset).toDp() }, with(dens) { (winH - 2 * paneInset).toDp() })
+                .graphicsLayer { alpha = (1f - shade.value).coerceIn(0f, 1f) },
+        ) { PaneOverlay(Modifier, r - paneInset, tsec, day, head, cold = 0.85f) }
         // shade drag handle area: drag along the window to pull the shade
         Box(
             Modifier.offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }

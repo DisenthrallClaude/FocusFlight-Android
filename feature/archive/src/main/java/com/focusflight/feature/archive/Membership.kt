@@ -215,7 +215,7 @@ fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit)
             Text(state.username ?: tx("Guest"), style = FFType.display(20.dsp), color = Color(0xFF2A2621))
             Spacer(Modifier.height(4.du))
             Text(
-                if (state.isMember) tx("Member · unlimited flights") else tx("Free plan") + " · " + tx("%d of 5 flights left this month").format(state.remaining.coerceAtMost(5)),
+                if (state.isMember) tx("Member · unlimited flights") else tx("Free plan") + " · " + (if (state.canFly) tx("today's flight is ready") else tx("next flight tomorrow")),
                 style = FFType.label(9.5.dsp, FontWeight.Medium), color = Color(0xFF574E42),
             )
             Spacer(Modifier.height(10.du))
@@ -372,7 +372,7 @@ internal fun MemberCardFace(state: MemberState, tilt: Offset, compact: Boolean =
             Spacer(Modifier.height(4.du))
             Row {
                 Text(
-                    if (member) tx("VALID THRU") + " " + com.focusflight.core.data.DayMath.fmt("MM/yy", state.planExpiresAt) else tx("FLIGHTS LEFT") + " ${state.remaining.coerceAtMost(5)}/5",
+                    if (member) tx("VALID THRU") + " " + com.focusflight.core.data.DayMath.fmt("MM/yy", state.planExpiresAt) else tx("TODAY") + " ${state.remaining.coerceAtMost(1)}/1",
                     style = FFType.mono(9.dsp), color = FFColors.Silver100.copy(alpha = 0.8f),
                 )
                 Spacer(Modifier.weight(1f))
@@ -396,7 +396,7 @@ fun MembershipPage(onBack: () -> Unit) {
     LaunchedEffect(Unit) { enter.animateTo(1f, spring(0.72f, 140f)); Membership.refresh() }
     LaunchedEffect(toast) { if (toast != null) { delay(2600); toast = null } }
     Box(Modifier.fillMaxSize()) {
-        DetailPage(title = tx("Membership"), onBack = onBack, subtitle = if (st.isMember) tx("Unlimited flights") else tx("Free plan · 5 flights a month")) {
+        DetailPage(title = tx("Membership"), onBack = onBack, subtitle = if (st.isMember) tx("Unlimited flights") else tx("Free plan · 1 flight a day")) {
             Box(
                 Modifier.fillMaxWidth().aspectRatio(1.586f)
                     .graphicsLayer {
@@ -412,17 +412,17 @@ fun MembershipPage(onBack: () -> Unit) {
             if (!st.isMember) {
                 Column(Modifier.fillMaxWidth().glass(corner = 16.du, tint = Color(0xFF1C1C1F), alpha = 0.95f).padding(16.du)) {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(tx("This month"), style = FFType.label(12.dsp, FontWeight.SemiBold), color = Color.White, modifier = Modifier.weight(1f))
-                        Text("${st.used.coerceAtMost(5)} / 5", style = FFType.mono(12.dsp), color = if (st.canFly) FFColors.Cyan else FFColors.Amber)
+                        Text(tx("Today"), style = FFType.label(12.dsp, FontWeight.SemiBold), color = Color.White, modifier = Modifier.weight(1f))
+                        Text("${st.used.coerceAtMost(1)} / 1", style = FFType.mono(12.dsp), color = if (st.canFly) FFColors.Cyan else FFColors.Amber)
                     }
                     Spacer(Modifier.height(10.du))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.du)) {
-                        repeat(5) { i ->
+                        repeat(1) { i ->
                             Box(Modifier.weight(1f).height(6.du).background(if (i < st.used) Brush.horizontalGradient(listOf(FFColors.CyanDeep, FFColors.Cyan)) else SolidColor(Color.White.copy(alpha = 0.08f)), CircleShape))
                         }
                     }
                     Spacer(Modifier.height(8.du))
-                    Text(tx("Free flights refill on the 1st of each month."), style = FFType.label(9.5.dsp), color = FFColors.Steel400)
+                    Text(tx("Your free flight comes back every day at midnight (local time)."), style = FFType.label(9.5.dsp), color = FFColors.Steel400)
                 }
                 Spacer(Modifier.height(16.du))
             }
@@ -430,7 +430,7 @@ fun MembershipPage(onBack: () -> Unit) {
             Spacer(Modifier.height(8.du))
             Column(Modifier.fillMaxWidth().glass(corner = 16.du, tint = Color(0xFF1C1C1F), alpha = 0.95f).padding(vertical = 6.du)) {
                 listOf(
-                    FFIcons.Plane to tx("Unlimited focus flights every month"),
+                    FFIcons.Plane to tx("Unlimited focus flights every day"),
                     FFIcons.Sparkle to tx("Every cabin, every takeoff city and window view"),
                     FFIcons.Stats to tx("Full statistics history and yearly report"),
                     FFIcons.Archive to tx("Flight log sync across devices with your account"),
@@ -444,6 +444,7 @@ fun MembershipPage(onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(18.du))
+            if (Membership.ACCOUNTS_ENABLED) {
             MetalButton(tx("Enter invite code"), { sheet = if (st.signedIn) "code" else "login" }, height = 48.du)
             Spacer(Modifier.height(10.du))
             if (st.signedIn) {
@@ -460,6 +461,15 @@ fun MembershipPage(onBack: () -> Unit) {
                     if (st.online == false) "\n" + tx("Service offline — your flights still count on this phone.") else "",
                 style = FFType.label(9.5.dsp), color = FFColors.Steel400, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
             )
+            } else {
+                // release build: no sign-in, no codes, no purchase — just the plan's announcement
+                Column(Modifier.fillMaxWidth().glass(corner = 16.du, tint = Color(0xFF1E1B16), alpha = 0.95f).padding(16.du), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(tx("MEMBERSHIP PLAN COMING SOON"), style = FFType.label(10.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.16.em), color = FFColors.Brass)
+                    Spacer(Modifier.height(6.du))
+                    Text(tx("Everything in FocusFlight works without an account. Members will fly without the daily limit."),
+                        style = FFType.label(11.dsp), color = FFColors.Steel200, textAlign = TextAlign.Center)
+                }
+            }
             Spacer(Modifier.height(40.du))
         }
         FFBottomSheet(sheet != null, { sheet = null }) {

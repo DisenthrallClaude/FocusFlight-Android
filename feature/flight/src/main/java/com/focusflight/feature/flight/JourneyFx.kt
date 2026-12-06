@@ -330,6 +330,7 @@ internal fun CloudWindow(now: Long, day: Float, gold: Float, course: Double, rai
             if (day < 0.9f) drawRect(Color(0xFF06080D).copy(alpha = 0.75f * (1f - day)))
         }
         if (rainbow) drawRainbow(tsec, day)
+        drawSkyExtras(tsec, day, gold)
     }
 }
 
@@ -352,6 +353,8 @@ private fun DrawScope.drawRainbow(tsec: Float, day: Float) {
 
 @Composable
 internal fun CityWindow(scene: String, course: Double, now: Long, day: Float) {
+    // round 3: a dense procedural city (hundreds of blocks, car lights, lit windows) on Android 13+
+    if (ProcCityWindow((now % 3_600_000L) / 1000f, day, Math.toRadians(course).toFloat() * 0.2f)) return
     val img = rememberAsset("cities/${scene}_window.jpg")
     val wisp = rememberAsset("img/cloud_wisp_a.png")
     val tsec = (now % 3_600_000L) / 1000f
@@ -380,3 +383,27 @@ internal fun CityWindow(scene: String, course: Double, now: Long, day: Float) {
 }
 
 @Suppress("unused") private fun keep(x: Float) = abs(x)
+
+
+/** Stars above the cloud deck at night, and a low sun with bloom and soft rays at golden hour. */
+private val starSeeds = List(90) { i -> kotlin.random.Random(i * 7919 + 3).let { r -> floatArrayOf(r.nextFloat(), r.nextFloat() * 0.42f, r.nextFloat(), r.nextFloat() * 6.28f) } }
+
+private fun DrawScope.drawSkyExtras(tsec: Float, day: Float, gold: Float) {
+    val night = (1f - day * 1.6f).coerceIn(0f, 1f)
+    if (night > 0.02f) for (s in starSeeds) {
+        val tw = 0.6f + 0.4f * sin(tsec * (0.8f + s[2] * 2f) + s[3])
+        val a = night * (0.25f + 0.75f * s[2] * s[2]) * tw * (1f - s[1] / 0.42f * 0.6f)
+        drawCircle(Color(0xFFE9EEFF).copy(alpha = a.coerceIn(0f, 1f)), (0.5f + 1.3f * s[2] * s[2]) * density, Offset(size.width * s[0], size.height * s[1]))
+    }
+    if (gold > 0.05f) {
+        val sun = Offset(size.width * 0.72f, size.height * 0.30f)
+        val rr = size.width * 0.06f
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFD9A0).copy(alpha = 0.55f * gold), Color(0xFFFF9A4A).copy(alpha = 0.18f * gold), Color.Transparent), sun, size.width * 0.75f), size.width * 0.75f, sun, blendMode = androidx.compose.ui.graphics.BlendMode.Plus)
+        for (i in 0 until 9) {
+            val ang = i * 0.7f + sin(tsec * 0.05f + i) * 0.05f
+            val end = sun + Offset(kotlin.math.cos(ang) * size.width, kotlin.math.sin(ang) * size.width)
+            drawLine(Brush.linearGradient(listOf(Color(0xFFFFE2B8).copy(alpha = 0.07f * gold), Color.Transparent), sun, end), sun, end, rr * 0.9f, blendMode = androidx.compose.ui.graphics.BlendMode.Plus)
+        }
+        drawCircle(Color(0xFFFFF4DC).copy(alpha = 0.95f * gold), rr, sun)
+    }
+}

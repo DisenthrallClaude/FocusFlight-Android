@@ -29,6 +29,8 @@ android {
         buildConfigField("String", "UPDATE_URLS", "\"$updateUrls\"")
         buildConfigField("String", "GH_MIRRORS", "\"$ghMirrors\"")
         buildConfigField("String", "API_FALLBACKS", "\"$apiFallbacks\"")
+        // accounts / invite codes: off for release until the service is reachable from mainland China
+        buildConfigField("boolean", "ACCOUNTS", ((project.findProperty("ff.accounts") as String?) ?: "false"))
         consumerProguardFiles("consumer-rules.pro")
     }
     buildFeatures { buildConfig = true }

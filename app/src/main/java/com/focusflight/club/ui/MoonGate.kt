@@ -314,7 +314,7 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
                 .wrapContentSize().padding(0.dp)
                 .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); FFAudio.play(Sfx.Confirm); onEnter() } }
                 .then(Modifier.graphicsLayer { }),
-        ) { Spacer(Modifier.padding((R1 / density).dp)) }
+        ) { Spacer(Modifier.padding(with(androidx.compose.ui.platform.LocalDensity.current) { R1.toDp() })) }
     }
 }
 

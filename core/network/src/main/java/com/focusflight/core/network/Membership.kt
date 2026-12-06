@@ -44,7 +44,10 @@ data class MemberState(
  * There is no in-app payment; membership is only granted by redeeming an invite code.
  */
 object Membership {
-    const val FREE_FLIGHTS = 5
+    /** Free plan: one flight per local calendar day (user decision 2026-12-06 23:30, replaces 5 / month). */
+    const val FREE_FLIGHTS = 1
+    /** Accounts / invite codes are built but switched off for release (gradle property ff.accounts). */
+    val ACCOUNTS_ENABLED: Boolean get() = BuildConfig.ACCOUNTS
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val _state = MutableStateFlow(MemberState())
     val state: StateFlow<MemberState> = _state
@@ -78,7 +81,32 @@ object Membership {
         throw last ?: IOException("no API base")
     }
 
-    fun monthKey(now: Long = System.currentTimeMillis()): String = SimpleDateFormat("yyyy-MM", Locale.US).format(Date(now))
+    /** Quota period = the local calendar day ("yyyy-MM-dd" in the device time zone); resets at local midnight. */
+    fun monthKey(now: Long = System.currentTimeMillis()): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+
+    /** Milliseconds until the next local midnight (when the free flight comes back). */
+    fun msUntilReset(now: Long = System.currentTimeMillis()): Long {
+        val c = java.util.Calendar.getInstance().apply { timeInMillis = now; add(java.util.Calendar.DAY_OF_YEAR, 1); set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+        return (c.timeInMillis - now).coerceAtLeast(0)
+    }
+
+    @Volatile private var lastFlightAt = 0L
+
+    /** Synchronous check used at Board (rolls over to a fresh day without waiting for the store). */
+    fun canFlyNow(now: Long = System.currentTimeMillis()): Boolean {
+        val s = _state.value
+        if (s.isMember) return true
+        if (now + 10 * 60_000L < lastFlightAt) return false
+        val used = if (s.month == monthKey(now)) s.used else 0
+        return used < s.limit
+    }
+
+    /** Anti-rollback: a clock set back before the last recorded takeoff keeps today's flight used. */
+    private suspend fun guarded(day: String, used: Int): Int {
+        val last = store?.get("last_flight_at")?.toLongOrNull() ?: return used
+        lastFlightAt = last
+        return if (System.currentTimeMillis() + 10 * 60_000L < last) maxOf(used, FREE_FLIGHTS) else used
+    }
 
     fun init(context: Context) {
         if (store != null) return
@@ -87,10 +115,10 @@ object Membership {
         store = st
         scope.launch {
             val m = monthKey()
-            val used = st.get("quota_$m")?.toIntOrNull() ?: 0
+            val used = guarded(m, st.get("quota_$m")?.toIntOrNull() ?: 0)
             val user = st.get("user")?.let { runCatching { Gson().fromJson(it, UserDto::class.java) }.getOrNull() }
             _state.value = MemberState(username = user?.username, plan = user?.plan ?: "free", planExpiresAt = user?.planExpiresAt ?: 0, month = m, used = used)
-            refresh()
+            if (ACCOUNTS_ENABLED) refresh()
         }
     }
 
@@ -105,6 +133,7 @@ object Membership {
 
     /** Pulls the account + this month's server count (no-op when signed out or offline). */
     suspend fun refresh(): Result<Unit> = call {
+        if (!ACCOUNTS_ENABLED) return@call
         val t = token() ?: return@call
         val me = withApi { it.me("Bearer $t") }
         saveUser(null, me.user)
@@ -140,14 +169,16 @@ object Membership {
         _state.value = s.copy(month = m, used = used)
         scope.launch {
             store?.put("quota_$m", used.toString())
-            call { val t = token() ?: return@call; val q = withApi { it.consume("Bearer $t", QuotaReq(m)) }.quota; mergeUsed(q.month, q.used) }
+            lastFlightAt = System.currentTimeMillis()
+            store?.put("last_flight_at", lastFlightAt.toString())
+            if (ACCOUNTS_ENABLED) call { val t = token() ?: return@call; val q = withApi { it.consume("Bearer $t", QuotaReq(m)) }.quota; mergeUsed(q.month, q.used) }
         }
     }
 
     /** Re-reads the month (a new calendar month resets the free count). */
     fun rollMonth() {
         val m = monthKey()
-        if (_state.value.month != m) scope.launch { _state.value = _state.value.copy(month = m, used = store?.get("quota_$m")?.toIntOrNull() ?: 0) }
+        scope.launch { _state.value = _state.value.copy(month = m, used = guarded(m, store?.get("quota_$m")?.toIntOrNull() ?: 0)) }
     }
 
     private suspend fun pushLocalCount() {

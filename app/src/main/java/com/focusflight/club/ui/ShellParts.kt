@@ -172,30 +172,54 @@ fun AirplaneAskSheet(onChoice: (dnd: Boolean, remember: Boolean) -> Unit, onDism
 }
 
 
-/** Free plan: 5 flights per calendar month. Shown when Board is tapped with none left. */
+/** Free plan: one flight per local day. Shown when Board is tapped with today's flight already flown. */
 @Composable
 fun QuotaSheet(m: com.focusflight.core.network.MemberState, onDismiss: () -> Unit, onMembership: () -> Unit) {
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.spring(0.8f, 220f)) }
+    var left by remember { mutableLongStateOf(com.focusflight.core.network.Membership.msUntilReset()) }
+    LaunchedEffect(Unit) { while (true) { left = com.focusflight.core.network.Membership.msUntilReset(); delay(1000) } }
     BackHandler { onDismiss() }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value * 0.6f }.background(Color.Black).pressable(scaleDown = 1f, onClick = onDismiss))
         Column(
             Modifier.align(Alignment.BottomCenter).padding(start = 14.du, end = 14.du, bottom = bottomInset(18.du)).fillMaxWidth()
                 .graphicsLayer { translationY = (1f - enter.value) * 420f * density }
-                .glass(corner = 24.du, tint = Color(0xFF1F1E1C), alpha = 0.98f, elevation = 30.dp).padding(20.du),
+                .glass(corner = 26.du, tint = Color(0xFF15171C), alpha = 0.98f, elevation = 30.dp).padding(22.du),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(tx("FREE PLAN"), style = FFType.label(10.dsp, FontWeight.SemiBold), color = FFColors.Brass)
+            // a small night-sky medallion with a crescent: "the gate is closed for tonight"
+            androidx.compose.foundation.Canvas(Modifier.size(64.du)) {
+                drawCircle(Brush.radialGradient(listOf(Color(0xFF1C2B48), Color(0xFF0A0F1C)), center, size.minDimension / 2), size.minDimension / 2)
+                drawCircle(FFColors.Brass.copy(alpha = 0.7f), size.minDimension / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f * density))
+                val r = size.minDimension * 0.24f
+                drawCircle(Color(0xFFEDE6D2), r, center)
+                drawCircle(Color(0xFF14203A), r * 0.92f, center + androidx.compose.ui.geometry.Offset(r * 0.42f, -r * 0.22f))
+                for ((x, y) in listOf(0.22f to 0.3f, 0.78f to 0.7f, 0.7f to 0.24f, 0.3f to 0.76f)) drawCircle(Color.White.copy(alpha = 0.7f), 1.1f * density, androidx.compose.ui.geometry.Offset(size.width * x, size.height * y))
+            }
+            Spacer(Modifier.height(14.du))
+            Text(tx("TODAY'S FLIGHT IS COMPLETE"), style = FFType.label(10.dsp, FontWeight.SemiBold).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.16f, androidx.compose.ui.unit.TextUnitType.Em)), color = FFColors.Brass)
+            Spacer(Modifier.height(8.du))
+            Text(tx("Come back tomorrow"), style = FFType.display(24.dsp), color = Color.White)
             Spacer(Modifier.height(6.du))
-            Text(tx("You've flown all 5 free flights this month"), style = FFType.display(19.dsp), color = Color.White)
-            Spacer(Modifier.height(6.du))
-            Text(tx("Members fly without limits. Membership is opened with an invite code — there are no in-app payments."), style = FFType.label(11.dsp), color = FFColors.Steel200)
+            Text(tx("The free plan flies once a day. Your next flight opens at midnight."), style = FFType.label(11.dsp), color = FFColors.Steel200,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Spacer(Modifier.height(16.du))
-            com.focusflight.core.designsystem.components.MetalButton(tx("Enter invite code"), onMembership, height = 46.du)
-            Spacer(Modifier.height(9.du))
-            com.focusflight.core.designsystem.components.GlassButton(tx("Not now"), onDismiss, height = 42.du)
-            Spacer(Modifier.height(10.du))
-            Text(tx("Your free flights refill on the 1st of next month."), style = FFType.label(9.5.dsp), color = FFColors.Steel400, modifier = Modifier.align(Alignment.CenterHorizontally))
+            val h = left / 3_600_000; val mi = (left / 60_000) % 60; val se = (left / 1000) % 60
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                listOf("%02d".format(h) to tx("h"), "%02d".format(mi) to tx("min"), "%02d".format(se) to tx("s")).forEachIndexed { i, (v, u) ->
+                    if (i > 0) Text(":", style = FFType.mono(26.dsp), color = FFColors.Steel400, modifier = Modifier.padding(horizontal = 4.du))
+                    Column(Modifier.glass(corner = 12.du, tint = Color(0xFF222630), alpha = 0.95f, elevation = 4.dp).padding(horizontal = 12.du, vertical = 8.du), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(v, style = FFType.mono(26.dsp, FontWeight.Bold), color = Color.White)
+                        Text(u, style = FFType.label(8.5.dsp), color = FFColors.Steel300)
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.du))
+            com.focusflight.core.designsystem.components.MetalButton(tx("OK"), onDismiss, height = 46.du)
+            Spacer(Modifier.height(8.du))
+            Text(tx("Membership plan coming soon"), style = FFType.label(10.dsp, FontWeight.Medium), color = FFColors.Steel400,
+                modifier = Modifier.pressable(scaleDown = 0.97f, onClick = onMembership).padding(6.du))
         }
     }
 }
