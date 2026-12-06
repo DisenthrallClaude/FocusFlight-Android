@@ -45,6 +45,17 @@ object Updater {
 
     val mirrors: List<String> get() = BuildConfig.UPDATE_URLS.split('|').filter { it.isNotBlank() }
 
+    /** GitHub accelerator prefixes (remote list from update.json wins), then "" = direct. */
+    private fun ghMirrors(ctx: Context): List<String> {
+        val remote = ctx.getSharedPreferences("ff_update", Context.MODE_PRIVATE).getString("mirrors", null)
+        return ((remote ?: BuildConfig.GH_MIRRORS).split('|').filter { it.startsWith("https://") }) + ""
+    }
+
+    /** Every canonical APK URL expanded through the mirrors (GitHub URLs only), direct last. */
+    fun downloadSources(ctx: Context, info: UpdateInfo): List<String> = info.apk.flatMap { u ->
+        if (u.contains("github.com/") || u.contains("githubusercontent.com/")) ghMirrors(ctx).map { m -> if (m.isEmpty()) u else m + u } else listOf(u)
+    }.distinct()
+
     private fun installedCode(ctx: Context): Long = runCatching {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
         if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
@@ -67,7 +78,14 @@ object Updater {
                 val body = runCatching { get(u) }.getOrNull() ?: continue
                 found = parse(body) ?: continue
                 sp.edit().putString("info", body).apply()
-                runCatching { JSONObject(body).optString("apiBaseUrl").takeIf { it.startsWith("https://") }?.let { sp.edit().putString("api_base", it).apply() } }
+                // remote config riding on update.json: API base URLs and GitHub mirrors can move without an app release
+                runCatching {
+                    val o = JSONObject(body)
+                    val apis = (o.optJSONArray("apiBaseUrls")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: listOfNotNull(o.optString("apiBaseUrl").ifBlank { null }))
+                        .filter { it.startsWith("https://") }
+                    if (apis.isNotEmpty()) sp.edit().putString("api_bases", apis.joinToString("|")).apply()
+                    o.optJSONArray("mirrors")?.let { a -> sp.edit().putString("mirrors", (0 until a.length()).joinToString("|") { a.getString(it) }).apply() }
+                }
                 break
             }
             sp.edit().putLong("checked", System.currentTimeMillis()).apply()
@@ -95,7 +113,7 @@ object Updater {
         job = scope.launch {
             if (out.exists() && sha256(out).equals(info.sha256, true)) { _state.value = UpdateState.Ready(info, out); return@launch }
             var lastErr = "No download mirror reachable"
-            for (src in info.apk) {
+            for (src in downloadSources(ctx, info)) {
                 try {
                     _state.value = UpdateState.Downloading(info, 0f, 0)
                     val c = open(src)

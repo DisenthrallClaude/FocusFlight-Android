@@ -4,14 +4,21 @@ plugins {
 }
 
 val apiBase = (project.findProperty("ff.apiBaseUrl") as String?) ?: "https://focusflight-api.example.workers.dev/"
-val giteeOwner = (project.findProperty("ff.giteeOwner") as String?) ?: "focusflight"
-// update.json mirrors, tried in order: Gitee raw (CN direct) → jsDelivr (CN CDN) → GitHub raw
+// Releases live on this repo's `downloads` branch (update.json + APK). Mainland China reaches GitHub raw
+// unreliably, so every GitHub URL is tried through accelerator mirrors first (measured 2026-12-06 from CN
+// probes: ghfast.top 5/5, gh-proxy.com 5/5, ghproxy.net 5/5 but slow), then directly.
+val repoRaw = "https://raw.githubusercontent.com/DisenthrallClaude/FocusFlight-Android/downloads"
+val ghMirrors = listOf("https://ghfast.top/", "https://gh-proxy.com/", "https://ghproxy.net/").joinToString("|")
 val updateUrls = listOf(
-    "https://gitee.com/$giteeOwner/focusflight-releases/raw/master/update.json",
-    "https://gitee.com/$giteeOwner/focusflight-releases/raw/main/update.json",
-    "https://cdn.jsdelivr.net/gh/DisenthrallClaude/FocusFlight-Android@downloads/update.json",
-    "https://raw.githubusercontent.com/DisenthrallClaude/FocusFlight-Android/downloads/update.json",
+    "https://ghfast.top/$repoRaw/update.json",
+    "https://gh-proxy.com/$repoRaw/update.json",
+    "https://fastly.jsdelivr.net/gh/DisenthrallClaude/FocusFlight-Android@downloads/update.json",
+    "https://ghproxy.net/$repoRaw/update.json",
+    "${apiBase.trimEnd('/')}/v1/update",
+    "$repoRaw/update.json",
 ).joinToString("|")
+// extra account-service base URLs tried after ff.apiBaseUrl (workers.dev is unreachable from mainland China)
+val apiFallbacks = ((project.findProperty("ff.apiFallbacks") as String?) ?: "").trim()
 
 android {
     namespace = "com.focusflight.core.network"
@@ -20,6 +27,8 @@ android {
         minSdk = 26
         buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
         buildConfigField("String", "UPDATE_URLS", "\"$updateUrls\"")
+        buildConfigField("String", "GH_MIRRORS", "\"$ghMirrors\"")
+        buildConfigField("String", "API_FALLBACKS", "\"$apiFallbacks\"")
         consumerProguardFiles("consumer-rules.pro")
     }
     buildFeatures { buildConfig = true }

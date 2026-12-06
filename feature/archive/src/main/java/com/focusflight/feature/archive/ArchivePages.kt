@@ -355,7 +355,7 @@ private fun MapStylePage(onBack: () -> Unit) {
                 Spacer(Modifier.width(14.du))
                 Column(Modifier.weight(1f)) {
                     Text(st.label, style = FFType.label(14.dsp, FontWeight.SemiBold), color = FFColors.White)
-                    Text(when (st) { HomeMapStyle.Terra -> tx("Natural monochrome relief"); HomeMapStyle.Graphite -> tx("Darker, low-contrast night look"); HomeMapStyle.Silver -> tx("Bright polished silver") },
+                    Text(when (st) { HomeMapStyle.Terra -> tx("Natural monochrome relief"); HomeMapStyle.Graphite -> tx("Darker, low-contrast night look"); HomeMapStyle.Silver -> tx("Bright polished silver"); HomeMapStyle.Satellite -> tx("True-colour Blue Marble with clouds"); HomeMapStyle.City -> tx("City lights on the night side") },
                         style = FFType.label(10.dsp), color = FFColors.Steel300)
                 }
                 if (sel) Icon(FFIcons.Check, null, tint = FFColors.White, modifier = Modifier.size(18.du))

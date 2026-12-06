@@ -58,7 +58,7 @@ fun rememberGlobeState(homeLat: Double, homeLon: Double): GlobeState {
  * [interactive] false keeps it as a dimmed living backdrop (Stats tab), [visible] false parks the renderer.
  * [preview] replaces the Filament view (JVM screenshot tests / IDE preview) with a static render.
  */
-enum class GlobeBackend { Probing, Filament, Software }
+enum class GlobeBackend { Probing, Shader, Filament, Software }
 
 /**
  * The 3D globe "stage": Filament render (or the CPU ray-cast fallback) + atmosphere/limb overlay +
@@ -74,6 +74,8 @@ fun GlobeStage(
     visible: Boolean = true,
     showPin: Boolean = true,
     brightness: Float = 1f,
+    /** HomeMapStyle ordinal: 0 Terra · 1 Graphite · 2 Silver · 3 Satellite · 4 City (AGSL globe). */
+    style: Int = 0,
     routes: List<GlobeRoute> = emptyList(),
     preview: (@Composable () -> Unit)? = null,
 ) {
@@ -85,9 +87,10 @@ fun GlobeStage(
     val scale = LocalDesignScale.current
     val visibleState by rememberUpdatedState(visible)
     val brightState by rememberUpdatedState(brightness)
-    var backend by remember { mutableStateOf(FilamentSupport.available?.let { if (it) GlobeBackend.Filament else GlobeBackend.Software } ?: GlobeBackend.Probing) }
+    // round 3: the AGSL globe (Android 13+) is the primary renderer; Filament, then the CPU globe, below it
+    var backend by remember { mutableStateOf(if (ShaderGlobeSupport.possible) GlobeBackend.Shader else FilamentSupport.available?.let { if (it) GlobeBackend.Filament else GlobeBackend.Software } ?: GlobeBackend.Probing) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(backend) {
         if (backend == GlobeBackend.Probing) {
             val ok = withContext(Dispatchers.IO) { FilamentSupport.check(ctx) }
             backend = if (ok) GlobeBackend.Filament else GlobeBackend.Software
@@ -119,6 +122,18 @@ fun GlobeStage(
             when {
                 preview != null -> Box(Modifier.fillMaxSize().graphicsLayer { translationY = offsetPx }) { preview() }
                 inspection -> Unit
+                backend == GlobeBackend.Shader -> Box(Modifier.fillMaxSize().graphicsLayer {
+                    alpha = if (visibleState) 1f else 0f
+                    val k = 0.9f + 0.1f * com.focusflight.core.designsystem.FFMotion.Cinematic.transform(fade.value)
+                    scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, GlobeMath.CENTER_Y)
+                }) {
+                    ShaderGlobe(
+                        orientation = { state.renderLat to state.renderLon }, mode = style, brightness = { 1f },
+                        appear = { fade.value }, animate = visible,
+                        onReady = { ready = true },
+                        onFail = { backend = FilamentSupport.available?.let { if (it) GlobeBackend.Filament else GlobeBackend.Software } ?: GlobeBackend.Probing },
+                    )
+                }
                 backend == GlobeBackend.Filament -> Box(Modifier.fillMaxSize().graphicsLayer { translationY = offsetPx }) {
                     var rendererRef by remember { mutableStateOf<GlobeRenderer?>(null) }
                     AndroidView(
@@ -160,7 +175,7 @@ fun GlobeStage(
         }
 
         // --- atmosphere, limb darkening, rim light ---
-        Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
+        if (backend != GlobeBackend.Shader) Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
             drawAtmosphere(Offset(w / 2f, cy), radius)
         }
 

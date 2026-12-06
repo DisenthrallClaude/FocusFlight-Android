@@ -221,6 +221,7 @@ fun FocusFlightApp(
                 visible = globeDim > 0.01f && !covered,
                 showPin = onFocus,
                 brightness = prefs.homeMapStyle.brightness,
+                style = prefs.homeMapStyle.ordinal,
                 preview = globePreview,
             )
             AnimatedContent(

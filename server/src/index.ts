@@ -8,6 +8,8 @@
  *  GET  /v1/quota?month=    Bearer                     → {quota,allowed}
  *  POST /v1/quota/consume   Bearer {month}             → {quota,allowed}
  *  GET  /v1/health                                     → {ok}
+ *  GET  /v1/update                                     → update.json (+ mirrors, apiBaseUrls) from app_config
+ *  POST /admin/config      {key, value}                → store "update" (JSON object), "mirrors", "apiBaseUrls" (arrays)
  *
  *  Admin (Authorization: Bearer ADMIN_TOKEN):
  *  POST /admin/codes        {count,maxUses,planDays,expiresAt?,expiresInDays?,prefix?,note?} → {codes}
@@ -136,6 +138,15 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   if (p === "/" || p === "/v1/health") return json({ ok: true, service: "focusflight-api", time: Date.now() });
 
+  // ------------------------------------------------------------------ remote config (no auth)
+  if (req.method === "GET" && p === "/v1/update") {
+    const rows = await env.DB.prepare("SELECT k, v FROM app_config WHERE k IN ('update','mirrors','apiBaseUrls')").all<{ k: string; v: string }>();
+    const cfg: Record<string, unknown> = {};
+    for (const r of rows.results ?? []) { try { cfg[r.k] = JSON.parse(r.v); } catch { /* skip bad row */ } }
+    const upd = (cfg.update as Record<string, unknown>) ?? {};
+    return json({ ...upd, ...(cfg.mirrors ? { mirrors: cfg.mirrors } : {}), ...(cfg.apiBaseUrls ? { apiBaseUrls: cfg.apiBaseUrls } : {}) });
+  }
+
   // ------------------------------------------------------------------ auth
   if (req.method === "POST" && (p === "/v1/auth/register" || p === "/v1/auth/login")) {
     if (await limited(env, `auth:${ip}`, 20, 10 * 60_000)) return fail(429, "rate_limited", "Too many attempts");
@@ -254,6 +265,13 @@ async function route(req: Request, env: Env): Promise<Response> {
       const list = (b?.codes ?? []).slice(0, 500);
       if (list.length) await env.DB.batch(list.map((c) => env.DB.prepare("UPDATE invite_codes SET disabled = 1 WHERE code = ?").bind(c.toUpperCase())));
       return json({ disabled: list.length });
+    }
+    if (req.method === "POST" && p === "/admin/config") {
+      const b = await body<{ key?: string; value?: unknown }>(req);
+      if (!b?.key || !["update", "mirrors", "apiBaseUrls"].includes(b.key)) return fail(400, "bad_key");
+      await env.DB.prepare("INSERT INTO app_config (k, v, updated_at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at")
+        .bind(b.key, JSON.stringify(b.value ?? null), Date.now()).run();
+      return json({ ok: true, key: b.key });
     }
     if (req.method === "GET" && p === "/admin/stats") {
       const one = async (sql: string, ...args: unknown[]) => ((await env.DB.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0);

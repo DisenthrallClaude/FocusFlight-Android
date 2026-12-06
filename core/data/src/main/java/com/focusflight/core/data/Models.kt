@@ -61,7 +61,9 @@ enum class AppIcon(private val en: String, val alias: String) {
 }
 
 enum class HomeMapStyle(private val en: String, val brightness: Float, val contrast: Float) {
-    Terra("Terra", 1f, 1f), Graphite("Graphite", 0.72f, 0.9f), Silver("Silver", 1.22f, 1.05f);
+    Terra("Terra", 1f, 1f), Graphite("Graphite", 0.72f, 0.9f), Silver("Silver", 1.22f, 1.05f),
+    /** round 3: true-colour Blue Marble and night-lights styles (AGSL globe; older devices show Terra). */
+    Satellite("Satellite", 1f, 1f), City("City lights", 0.9f, 1f);
     val label: String get() = tx(en)
 }
 

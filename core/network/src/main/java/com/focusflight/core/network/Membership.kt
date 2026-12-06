@@ -50,10 +50,32 @@ object Membership {
     val state: StateFlow<MemberState> = _state
     private var store: SecureStore? = null
     private var appCtx: Context? = null
-    /** Base URL: the one update.json last announced (lets the service move without an app update), else BuildConfig. */
-    private val api by lazy {
-        val o = appCtx?.getSharedPreferences("ff_update", Context.MODE_PRIVATE)?.getString("api_base", null)
-        FocusFlightApi.create(o?.takeIf { it.startsWith("https://") } ?: BuildConfig.API_BASE_URL)
+    /**
+     * Base URLs in order: the ones update.json last announced (the service can move without an app update),
+     * then BuildConfig.API_BASE_URL and BuildConfig.API_FALLBACKS. A transport failure moves to the next one;
+     * the base that answered is remembered and tried first next time.
+     */
+    private fun bases(): List<String> {
+        val sp = appCtx?.getSharedPreferences("ff_update", Context.MODE_PRIVATE)
+        val remote = sp?.getString("api_bases", null)?.split('|').orEmpty()
+        val all = (listOfNotNull(sp?.getString("api_ok", null)) + remote + BuildConfig.API_BASE_URL + BuildConfig.API_FALLBACKS.split('|'))
+            .map { it.trim() }.filter { it.startsWith("https://") }.map { if (it.endsWith("/")) it else "$it/" }
+        return all.distinct()
+    }
+    private val apis = HashMap<String, FocusFlightApi>()
+    private fun apiFor(base: String) = synchronized(apis) { apis.getOrPut(base) { FocusFlightApi.create(base) } }
+
+    /** Tries [block] against each base until one answers (HTTP errors are answers, not failover). */
+    private suspend fun <T> withApi(block: suspend (FocusFlightApi) -> T): T {
+        var last: IOException? = null
+        for (b in bases()) {
+            try {
+                val r = block(apiFor(b))
+                appCtx?.getSharedPreferences("ff_update", Context.MODE_PRIVATE)?.edit()?.putString("api_ok", b)?.apply()
+                return r
+            } catch (e: IOException) { last = e }
+        }
+        throw last ?: IOException("no API base")
     }
 
     fun monthKey(now: Long = System.currentTimeMillis()): String = SimpleDateFormat("yyyy-MM", Locale.US).format(Date(now))
@@ -84,18 +106,18 @@ object Membership {
     /** Pulls the account + this month's server count (no-op when signed out or offline). */
     suspend fun refresh(): Result<Unit> = call {
         val t = token() ?: return@call
-        val me = api.me("Bearer $t")
+        val me = withApi { it.me("Bearer $t") }
         saveUser(null, me.user)
         me.quota?.let { q -> mergeUsed(q.month, q.used) }
     }
 
     suspend fun register(username: String, password: String): Result<Unit> = call {
-        val r = api.register(AuthReq(username.trim(), password))
+        val r = withApi { it.register(AuthReq(username.trim(), password)) }
         saveUser(r.token, r.user); pushLocalCount()
     }
 
     suspend fun login(username: String, password: String): Result<Unit> = call {
-        val r = api.login(AuthReq(username.trim(), password))
+        val r = withApi { it.login(AuthReq(username.trim(), password)) }
         saveUser(r.token, r.user); refresh(); pushLocalCount()
     }
 
@@ -105,7 +127,7 @@ object Membership {
         var days = 0
         return call {
             val t = token() ?: throw IllegalStateException(tx("Sign in first to redeem an invite code"))
-            val r = api.redeem("Bearer $t", RedeemReq(code.trim().uppercase(Locale.US)))
+            val r = withApi { it.redeem("Bearer $t", RedeemReq(code.trim().uppercase(Locale.US))) }
             saveUser(null, r.user); days = r.planDays
         }.map { days }
     }
@@ -118,7 +140,7 @@ object Membership {
         _state.value = s.copy(month = m, used = used)
         scope.launch {
             store?.put("quota_$m", used.toString())
-            call { val t = token() ?: return@call; val q = api.consume("Bearer $t", QuotaReq(m)).quota; mergeUsed(q.month, q.used) }
+            call { val t = token() ?: return@call; val q = withApi { it.consume("Bearer $t", QuotaReq(m)) }.quota; mergeUsed(q.month, q.used) }
         }
     }
 
@@ -131,7 +153,7 @@ object Membership {
     private suspend fun pushLocalCount() {
         val t = token() ?: return
         val s = _state.value
-        runCatching { val q = api.quota("Bearer $t", s.month).quota; mergeUsed(q.month, q.used) }
+        runCatching { val q = withApi { it.quota("Bearer $t", s.month) }.quota; mergeUsed(q.month, q.used) }
     }
 
     private suspend fun mergeUsed(month: String, serverUsed: Int) {
