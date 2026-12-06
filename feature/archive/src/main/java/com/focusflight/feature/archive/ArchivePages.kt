@@ -38,6 +38,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -256,13 +259,13 @@ private fun StatTile(label: String, value: String, modifier: Modifier) {
  * @param onApplyIcon switches the launcher alias (done by the app module, which owns the manifest).
  */
 @Composable
-fun PreferencePage(page: PrefPage, onBack: () -> Unit, onApplyIcon: (AppIcon) -> Unit = {}) {
+fun PreferencePage(page: PrefPage, onBack: () -> Unit, onApplyIcon: (AppIcon) -> Unit = {}, onMembership: () -> Unit = {}) {
     when (page) {
         PrefPage.AirplaneMode -> AirplaneModePage(onBack)
         PrefPage.AppIcon -> AppIconPage(onBack, onApplyIcon)
         PrefPage.HomeMapStyle -> MapStylePage(onBack)
         PrefPage.Scenarios -> ScenariosPage(onBack)
-        PrefPage.Settings -> SettingsPage(onBack)
+        PrefPage.Settings -> SettingsPage(onBack, onMembership)
     }
 }
 
@@ -400,7 +403,7 @@ private fun ScenariosPage(onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingsPage(onBack: () -> Unit) {
+private fun SettingsPage(onBack: () -> Unit, onMembership: () -> Unit = {}) {
     val graph = LocalAppGraph.current
     val prefs by graph.prefs.prefs.collectAsState(initial = Preferences())
     val scope = rememberCoroutineScope()
@@ -415,11 +418,15 @@ private fun SettingsPage(onBack: () -> Unit) {
                 val all = com.focusflight.core.data.AppLanguage.entries
                 com.focusflight.core.data.I18n.set(ctxL, all[(com.focusflight.core.data.I18n.language.ordinal + 1) % all.size])
             })
+            GroupDivider(); GroupRow(tx("Font"), icon = FFIcons.Sparkle, value = s.font.label + " · " + s.font.sample, onClick = {
+                set { it.copy(font = com.focusflight.core.data.FontChoice.entries[(it.font.ordinal + 1) % com.focusflight.core.data.FontChoice.entries.size]) }
+            })
             GroupDivider(); GroupRow(tx("Haptics"), icon = FFIcons.Vibrate, trailing = { FFSwitch(s.haptics, { v -> set { it.copy(haptics = v) } }) })
             GroupDivider(); GroupRow(tx("Keep screen on in flight"), icon = FFIcons.Sparkle, trailing = { FFSwitch(s.keepScreenOn, { v -> set { it.copy(keepScreenOn = v) } }) })
             GroupDivider(); GroupRow(tx("Reduce motion"), icon = FFIcons.Clock, trailing = { FFSwitch(s.reduceMotion, { v -> set { it.copy(reduceMotion = v) } }) })
             GroupDivider(); GroupRow(tx("Distance unit"), icon = FFIcons.Route, value = s.unit.label, onClick = { set { it.copy(unit = if (it.unit == DistanceUnit.Km) DistanceUnit.Mi else DistanceUnit.Km) } })
-            GroupDivider(); GroupRow(tx("Sounds"), icon = FFIcons.Sparkle, trailing = { FFSwitch(s.sounds, { v -> set { it.copy(sounds = v) }; if (v) com.focusflight.core.designsystem.FFSound.chime() }) })
+            GroupDivider(); GroupRow(tx("Sounds"), icon = FFIcons.Sparkle, trailing = { FFSwitch(s.sounds, { v -> set { it.copy(sounds = v) }; if (v) { com.focusflight.core.designsystem.FFAudio.enabled = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Chime) } }) })
+            GroupDivider(); VolumeRow(s.volume) { v -> com.focusflight.core.designsystem.FFAudio.volume = v; com.focusflight.core.designsystem.FFAudio.applyVolume(); set { it.copy(volume = v) } }
             GroupDivider(); GroupRow(tx("Cabin ambience in flight"), icon = FFIcons.Plane, trailing = { FFSwitch(s.ambience, { v -> set { it.copy(ambience = v) } }) })
             GroupDivider(); GroupRow(tx("Weather on Focus"), icon = FFIcons.Weather, trailing = { FFSwitch(s.homeWeather, { v -> set { it.copy(homeWeather = v) } }) })
         }
@@ -433,9 +440,25 @@ private fun SettingsPage(onBack: () -> Unit) {
             GroupDivider(); GroupRow(tx("Window view"), icon = FFIcons.Window, value = prefs.portholeView.label, onClick = {
                 scope.launch { graph.prefs.update { it.copy(portholeView = PortholeView.entries[(it.portholeView.ordinal + 1) % PortholeView.entries.size]) } }
             })
-            GroupDivider(); GroupRow(tx("In-flight map"), icon = FFIcons.MapLayers, value = prefs.flightMapLook, onClick = {
-                val looks = listOf(tx("Graphite"), tx("Silver"), tx("Relief"))
+            GroupDivider(); GroupRow(tx("In-flight map"), icon = FFIcons.MapLayers, value = tx(prefs.flightMapLook), onClick = {
+                val looks = listOf("Graphite", "Satellite", "Streets", "Silver", "Relief")
                 scope.launch { graph.prefs.update { it.copy(flightMapLook = looks[(looks.indexOf(it.flightMapLook) + 1).mod(looks.size)]) } }
+            })
+        }
+        Spacer(Modifier.height(16.du))
+        Text(tx("ACCOUNT & UPDATES"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Spacer(Modifier.height(8.du))
+        val ctxU = androidx.compose.ui.platform.LocalContext.current
+        val member by com.focusflight.core.network.Membership.state.collectAsState()
+        var updMsg by remember { mutableStateOf<String?>(null) }
+        GlassGroup {
+            GroupRow(tx("Membership"), icon = FFIcons.Sparkle, value = if (member.isMember) tx("Member") else tx("Free") + " · ${member.remaining.coerceAtMost(5)}/5", onClick = onMembership)
+            GroupDivider(); GroupRow(tx("Check for updates automatically"), icon = FFIcons.Clock, trailing = { FFSwitch(s.autoUpdate, { v -> set { it.copy(autoUpdate = v) } }) })
+            GroupDivider(); GroupRow(tx("Check for updates"), icon = FFIcons.Takeoff, value = updMsg, onClick = {
+                updMsg = tx("Checking…")
+                com.focusflight.core.network.Updater.check(ctxU, force = true) { r ->
+                    updMsg = when (r) { "available" -> tx("Update available"); "latest" -> tx("You're up to date"); else -> tx("Update server unreachable") }
+                }
             })
         }
         Spacer(Modifier.height(16.du))
@@ -455,10 +478,41 @@ private fun SettingsPage(onBack: () -> Unit) {
         GlassGroup {
             GroupRow(tx("3D renderer"), value = if (FilamentSupport.available == true) tx("Filament (GPU)") else tx("CPU fallback"))
             GroupDivider(); GroupRow("GPU", value = FilamentSupport.renderer.take(28).ifBlank { "—" })
-            GroupDivider(); GroupRow(tx("Version"), value = "2.0.0 · round 2")
+            val ctxV = androidx.compose.ui.platform.LocalContext.current
+            val ver = remember { runCatching { ctxV.packageManager.getPackageInfo(ctxV.packageName, 0).let { "${it.versionName} (${if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else 0})" } }.getOrDefault("—") }
+            GroupDivider(); GroupRow(tx("Version"), value = ver)
         }
         Spacer(Modifier.height(10.du))
-        Text("Airports © OurAirports (public domain) · Coastlines © Natural Earth · Airliner model CC0 (tevy.dev) · Map tiles © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors · Weather by Open-Meteo.com",
+        Text("Airports © OurAirports (public domain) · Coastlines © Natural Earth · Airliner model CC0 (tevy.dev) · Map tiles © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors · Weather by Open-Meteo.com · Satellite imagery © EOX IT Services GmbH, Sentinel-2 cloudless (contains modified Copernicus Sentinel data) · Earth textures NASA Visible Earth / Black Marble (public domain) · Fonts: Inter, Space Grotesk, Sora, Manrope, JetBrains Mono, Noto Sans SC — SIL Open Font License 1.1",
             style = FFType.label(9.dsp), color = FFColors.Steel400)
+    }
+}
+
+
+/** Sound-effect volume slider (0…100 %), drag or tap anywhere on the track. */
+@Composable
+private fun VolumeRow(value: Float, onChange: (Float) -> Unit) {
+    var v by remember(value) { mutableStateOf(value) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.du, vertical = 10.du), verticalAlignment = Alignment.CenterVertically) {
+        Icon(FFIcons.Sparkle, null, tint = FFColors.Steel200, modifier = Modifier.size(17.du))
+        Spacer(Modifier.width(10.du))
+        Text(tx("Volume"), style = FFType.label(12.5.dsp), color = FFColors.White)
+        Spacer(Modifier.width(14.du))
+        Box(
+            Modifier.weight(1f).height(26.du).pointerInput(Unit) {
+                detectTapGestures { o -> v = (o.x / size.width).coerceIn(0f, 1f); onChange(v); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Tick) }
+            }.pointerInput(Unit) {
+                detectHorizontalDragGestures(onDragEnd = { onChange(v); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Tick) }) { ch, _ -> ch.consume(); v = (ch.position.x / size.width).coerceIn(0f, 1f) }
+            },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(Modifier.fillMaxWidth().height(4.du).background(Color.White.copy(alpha = 0.1f), CircleShape))
+            Box(Modifier.fillMaxWidth(v.coerceIn(0.01f, 1f)).height(4.du).background(Brush.horizontalGradient(listOf(FFColors.BrassDeep, FFColors.Brass)), CircleShape))
+            Box(Modifier.fillMaxWidth(v.coerceIn(0.01f, 1f)), contentAlignment = Alignment.CenterEnd) {
+                Box(Modifier.size(18.du).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFC9C9CE))), CircleShape))
+            }
+        }
+        Spacer(Modifier.width(10.du))
+        Text("${(v * 100).toInt()}%", style = FFType.label(10.5.dsp), color = FFColors.Steel300)
     }
 }

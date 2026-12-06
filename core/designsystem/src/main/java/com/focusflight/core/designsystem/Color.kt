@@ -20,4 +20,19 @@ object FFColors {
     val HairlineTop = Color(0x2EFFFFFF)    // inner stroke, lit edge
     val HairlineBottom = Color(0x0FFFFFFF) // inner stroke, shadow edge
     val Shadow = Color(0xCC000000)
+
+    // ---- round 3: a restrained accent family (aviation brass + night-ocean), used only for state ----
+    /** Aviation brass — selection, the active route, membership. */
+    val Brass = Color(0xFFD4B072)
+    val BrassDeep = Color(0xFF9C7A42)
+    val BrassLight = Color(0xFFF1DDB0)
+    /** Amber — warnings, "boarding now", paused. */
+    val Amber = Color(0xFFF0A83C)
+    /** Night-ocean blue — water, secondary fills. */
+    val Ocean = Color(0xFF16324F)
+    val OceanLight = Color(0xFF2F5F8A)
+    /** Cyan — live progress, in-flight telemetry. */
+    val Cyan = Color(0xFF5ED6D0)
+    val CyanDeep = Color(0xFF1F8C8A)
+    val Danger = Color(0xFFE5484D)
 }

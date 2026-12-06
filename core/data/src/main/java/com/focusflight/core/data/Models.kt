@@ -83,6 +83,13 @@ enum class TakeoffCity(private val en: String, val key: String?) {
     }
 }
 
+/** Typeface set (Settings → Font). All bundled faces are SIL OFL. */
+enum class FontChoice(private val en: String, val sample: String) {
+    Aviator("Aviator", "Space Grotesk · Inter"), Modern("Modern", "Sora · Manrope"), Classic("Classic", "Inter"),
+    SourceHan("Source Han", "思源黑体 Noto Sans SC"), System("System", "Device font");
+    val label: String get() = tx(en)
+}
+
 /** Distance in the user's unit ("322 km" / "200 mi"). */
 fun formatDistance(km: Int, unit: DistanceUnit, spaced: Boolean = false): String {
     val sep = if (spaced) "  " else " "
@@ -101,6 +108,11 @@ data class Settings(
     val ambience: Boolean = false,
     /** Current weather line under the city on the Focus screen. */
     val homeWeather: Boolean = true,
+    /** Master volume for sound effects and ambience, 0…1. */
+    val volume: Float = 0.8f,
+    val font: FontChoice = FontChoice.Aviator,
+    /** Check update.json on launch / daily. */
+    val autoUpdate: Boolean = true,
 )
 
 data class Preferences(

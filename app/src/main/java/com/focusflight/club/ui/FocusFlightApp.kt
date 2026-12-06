@@ -96,6 +96,7 @@ sealed interface Dest {
     data object Airports : Dest
     data object WorldCard : Dest
     data class Pref(val page: PrefPage) : Dest
+    data object Membership : Dest
 }
 
 private val Dest.depth: Int get() = when (this) {
@@ -137,7 +138,13 @@ fun FocusFlightApp(
         FFHaptics.enabled = prefs.settings.haptics
         FFSound.enabled = prefs.settings.sounds
         FFSound.ambienceEnabled = prefs.settings.ambience
+        com.focusflight.core.designsystem.FFAudio.enabled = prefs.settings.sounds
+        com.focusflight.core.designsystem.FFAudio.volume = prefs.settings.volume
+        com.focusflight.core.designsystem.FFAudio.applyVolume()
+        com.focusflight.core.designsystem.FFFonts.choice = prefs.settings.font
     }
+    // in-app updates: on launch, then the Updater itself limits re-checks to once a day
+    LaunchedEffect(prefs.settings.autoUpdate) { if (prefs.settings.autoUpdate && !demo && globePreview == null) com.focusflight.core.network.Updater.check(ctx) }
     val globe = rememberGlobeState(place.lat, place.lon)
     LaunchedEffect(place.lat, place.lon) { globe.setHome(place.lat, place.lon) }
     if (globePreview != null) globe.swayEnabled = false
@@ -153,15 +160,21 @@ fun FocusFlightApp(
         if (FlightSession.active.value != null) push(Dest.Journey(intro = false)) else push(Dest.Route)
     }
     var askAirplane by remember { mutableStateOf<Booking?>(null) }
+    var quotaPrompt by remember { mutableStateOf(false) }
+    val member by com.focusflight.core.network.Membership.state.collectAsState()
     fun launch(b: Booking, dnd: Boolean) {
         val scene = TakeoffCity.pick(prefs.takeoffCity, prefs.lastScene)
         scope.launch { graph.prefs.update { it.copy(lastScene = scene) } }
         FlightSession.start(b.copy(scene = scene, createdAt = System.currentTimeMillis()), speed = if (demo) 30f else 1f)
-        FocusFlightService.start(ctx, if (dnd) AirplaneMode.On else AirplaneMode.Off)
-        FFSound.chime()
+        if (!demo) com.focusflight.core.network.Membership.consumeFlight()
+        // the service is best effort: a refused foreground start (permission, background limits) must never block boarding
+        runCatching { FocusFlightService.start(ctx, if (dnd) AirplaneMode.On else AirplaneMode.Off) }
+        com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Boarding)
         stack.clear(); stack.add(Dest.Journey(intro = true))
     }
     fun board(b: Booking) {
+        com.focusflight.core.network.Membership.rollMonth()
+        if (!demo && !member.canFly) { quotaPrompt = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Error); return }
         when (prefs.airplaneMode) {
             AirplaneMode.On -> launch(b, true)
             AirplaneMode.Off -> launch(b, false)
@@ -232,6 +245,7 @@ fun FocusFlightApp(
                         onExplore3D = { push(Dest.Globe) },
                         onWorldCard = { push(Dest.WorldCard) },
                         onPref = { push(Dest.Pref(it)) },
+                        onMembership = { push(Dest.Membership) },
                     ))
                 }
             }
@@ -266,6 +280,8 @@ fun FocusFlightApp(
         }
 
         // ------------------------------------------------ pushed destinations ----
+        val underlay by animateFloatAsState(if (covered) 1f else 0f, tween(if (covered) 140 else 520, delayMillis = if (covered) 0 else 120), label = "under")
+        if (underlay > 0.001f) Box(Modifier.fillMaxSize().zIndex(9f).graphicsLayer { alpha = underlay }.background(FFColors.Space))
         AnimatedContent(
             targetState = top,
             transitionSpec = { destTransition(initialState, targetState) },
@@ -288,21 +304,26 @@ fun FocusFlightApp(
                 Dest.Globe -> GlobeScreen(place, onBack = { pop() })
                 is Dest.FlightDetail -> FlightDetailPage(d.id, onBack = { pop() })
                 Dest.Airports -> AirportsPage(onBack = { pop() })
+                Dest.Membership -> com.focusflight.feature.archive.MembershipPage(onBack = { pop() })
                 Dest.WorldCard -> WorldCardPage(onBack = { pop() })
-                is Dest.Pref -> PreferencePage(d.page, onBack = { pop() }, onApplyIcon = { onApplyIcon(it); toast = "App icon · ${it.label}" })
+                is Dest.Pref -> PreferencePage(d.page, onBack = { pop() }, onApplyIcon = { onApplyIcon(it); toast = "App icon · ${it.label}" }, onMembership = { push(Dest.Membership) })
             }
         }
         askAirplane?.let { b ->
-            AirplaneAskSheet(
+            Box(Modifier.fillMaxSize().zIndex(30f)) { AirplaneAskSheet(
                 onChoice = { dnd, remember ->
                     askAirplane = null
                     if (remember) scope.launch { graph.prefs.update { it.copy(airplaneMode = if (dnd) AirplaneMode.On else AirplaneMode.Off) } }
                     launch(b, dnd)
                 },
                 onDismiss = { askAirplane = null },
-            )
+            ) }
         }
-        Toast(toast)
+        if (quotaPrompt) Box(Modifier.fillMaxSize().zIndex(31f)) {
+            QuotaSheet(member, onDismiss = { quotaPrompt = false }, onMembership = { quotaPrompt = false; push(Dest.Membership) })
+        }
+        Box(Modifier.fillMaxSize().zIndex(32f)) { UpdateCard() }
+        Box(Modifier.fillMaxSize().zIndex(40f)) { Toast(toast) }
     }
     }
 }

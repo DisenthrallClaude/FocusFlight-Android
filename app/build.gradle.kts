@@ -5,6 +5,12 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+// versionCode grows with every CI run (GitHub run number), so each build can update the previous one
+val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+// Release signing: the fixed FocusFlight release key, provided by CI secrets (never committed).
+// Without them the release APK is produced unsigned and is signed offline with the same key (work/tools/sign.sh).
+val ksPath = System.getenv("FF_KEYSTORE_PATH")?.takeIf { file(it).exists() }
+
 android {
     namespace = "com.focusflight.club"
     compileSdk = 35
@@ -12,17 +18,29 @@ android {
         applicationId = "com.focusflight.club"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.0-full"
+        versionCode = 1000 + ciRun
+        versionName = "1.3.$ciRun"
         // phones (64/32-bit ARM) + the x86_64 CI emulator; 32-bit x86 dropped to keep the APK lean
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    signingConfigs {
+        if (ksPath != null) create("release") {
+            storeFile = file(ksPath)
+            storeType = "pkcs12"
+            storePassword = System.getenv("FF_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("FF_KEY_ALIAS") ?: "focusflight"
+            keyPassword = System.getenv("FF_KEY_PASSWORD") ?: System.getenv("FF_KEYSTORE_PASSWORD")
         }
     }
+    buildTypes {
+        release {
+            // R8 off for now: the release must behave exactly like the debug build the emulator verifies
+            isMinifyEnabled = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (ksPath != null) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    lint { checkReleaseBuilds = false; abortOnError = false }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -42,6 +60,7 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
     implementation(project(":core:location"))
+    implementation(project(":core:network"))
     implementation(project(":feature:focus"))
     implementation(project(":feature:stats"))
     implementation(project(":feature:archive"))

@@ -14,6 +14,7 @@ coroutines = "1.9.0"
 roborazzi = "1.39.0"
 robolectric = "4.14.1"
 junit = "4.13.2"
+retrofit = "2.11.0"
 androidxTestExt = "1.2.1"
 
 [libraries]
@@ -46,6 +47,8 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
+retrofit-gson = { module = "com.squareup.retrofit2:converter-gson", version.ref = "retrofit" }
 maplibre = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
 
 [plugins]

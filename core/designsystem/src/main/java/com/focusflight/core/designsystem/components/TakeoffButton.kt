@@ -31,10 +31,12 @@ import com.focusflight.core.designsystem.FFIcons
 import com.focusflight.core.designsystem.FFMotion
 import com.focusflight.core.designsystem.MetalFinish
 import com.focusflight.core.designsystem.brushedMetal
+import com.focusflight.core.designsystem.liquidGlassSurface
+import com.focusflight.core.designsystem.liquidLens
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.rememberHaptics
 
-/** Round spun-silver "Start Focus Flight" control (P1, bottom-right). */
+/** Round milky liquid-glass "Start Focus Flight" control (P1, bottom-right). */
 @Composable
 fun TakeoffButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val haptics = rememberHaptics()
@@ -48,6 +50,7 @@ fun TakeoffButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
     }
+    val lp = com.focusflight.core.designsystem.rememberLiquidPress(src)
     val p by animateFloatAsState(if (pressed) 1f else 0f, FFMotion.press(), label = "p")
     val sweep by rememberInfiniteTransition(label = "metal").animateFloat(
         -25f, 25f, infiniteRepeatable(tween(6400, easing = LinearEasing), RepeatMode.Reverse), label = "a",
@@ -57,8 +60,9 @@ fun TakeoffButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .size(53.7.du)
             .graphicsLayer { val k = 1f - 0.06f * p; scaleX = k; scaleY = k }
             .shadow((20 - 12 * p).dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-            .brushedMetal(MetalFinish.Silver, sheenAngle = { sweep + p * 30f }, pressed = { p })
-            .clickable(interactionSource = src, indication = null, role = Role.Button) { haptics.engage(); onClick() },
+            .liquidLens(lp, 0.8f)
+            .liquidGlassSurface(27.du, lp, light = 1f, tint = Color(0xFFEDEDF1))
+            .clickable(interactionSource = src, indication = null, role = Role.Button) { haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Confirm); onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(

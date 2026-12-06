@@ -90,6 +90,9 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
         val porthole = stringPreferencesKey("porthole_view")
         val city = stringPreferencesKey("takeoff_city")
         val lastScene = stringPreferencesKey("last_scene")
+        val volume = androidx.datastore.preferences.core.floatPreferencesKey("volume")
+        val font = stringPreferencesKey("font")
+        val autoUpdate = booleanPreferencesKey("auto_update")
     }
 
     override val prefs: Flow<Preferences> = store.data.map { p -> read(p) }
@@ -108,6 +111,9 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
                 reduceMotion = p[K.reduceMotion] ?: false,
                 ambience = p[K.ambience] ?: false,
                 homeWeather = p[K.homeWeather] ?: true,
+                volume = p[K.volume] ?: 0.8f,
+                font = p[K.font]?.let { runCatching { FontChoice.valueOf(it) }.getOrNull() } ?: FontChoice.Aviator,
+                autoUpdate = p[K.autoUpdate] ?: true,
             ),
             flightMapLook = p[K.flightLook] ?: "Graphite",
             portholeView = p[K.porthole]?.let { runCatching { PortholeView.valueOf(it) }.getOrNull() } ?: PortholeView.Clouds,
@@ -130,6 +136,9 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
             p[K.reduceMotion] = n.settings.reduceMotion
             p[K.ambience] = n.settings.ambience
             p[K.homeWeather] = n.settings.homeWeather
+            p[K.volume] = n.settings.volume
+            p[K.font] = n.settings.font.name
+            p[K.autoUpdate] = n.settings.autoUpdate
             p[K.flightLook] = n.flightMapLook
             p[K.porthole] = n.portholeView.name
             p[K.city] = n.takeoffCity.name

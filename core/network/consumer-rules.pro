@@ -1,0 +1,2 @@
+-keep class com.focusflight.core.network.model.** { *; }
+-keepattributes Signature, *Annotation*

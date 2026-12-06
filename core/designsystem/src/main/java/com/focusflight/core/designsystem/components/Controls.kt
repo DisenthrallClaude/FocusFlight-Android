@@ -76,6 +76,8 @@ import com.focusflight.core.designsystem.dsp
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.glass
 import com.focusflight.core.designsystem.liquidGlass
+import com.focusflight.core.designsystem.liquidGlassSurface
+import com.focusflight.core.designsystem.liquidLens
 import com.focusflight.core.designsystem.rememberHaptics
 import kotlin.random.Random
 
@@ -96,7 +98,7 @@ fun Modifier.pressable(
     this
         .graphicsLayer { scaleX = k; scaleY = k }
         .liquidGlass(src, enabled)
-        .clickable(src, null, enabled = enabled, role = role) { haptics.select(); onClick() }
+        .clickable(src, null, enabled = enabled, role = role) { haptics.select(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Tap); onClick() }
 }
 
 /** Status-bar aware top padding: the boards place the first row 16–30 du from the top edge. */
@@ -106,7 +108,7 @@ fun topInset(min: Dp): Dp = max(min, WindowInsets.statusBars.asPaddingValues().c
 @Composable
 fun bottomInset(min: Dp): Dp = max(min, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp)
 
-/** Round frosted button (back / shuffle / search / pencil / filter …). */
+/** Round liquid-glass button (back / shuffle / search / pencil / filter …). */
 @Composable
 fun GlassIconButton(
     icon: ImageVector,
@@ -118,14 +120,21 @@ fun GlassIconButton(
     contentDescription: String? = null,
     selected: Boolean = false,
 ) {
+    val haptics = rememberHaptics()
+    val src = remember { MutableInteractionSource() }
+    val lp = com.focusflight.core.designsystem.rememberLiquidPress(src)
+    LaunchedEffect(src) { src.interactions.collect { if (it is PressInteraction.Press) haptics.tick() } }
+    val sel by animateFloatAsState(if (selected) 1f else 0f, tween(240), label = "sel")
     Box(
         modifier
             .size(size)
-            .glass(corner = size / 2, tint = if (selected) Color(0xFFE9E9EC) else FFColors.Graphite700, alpha = if (selected) 0.95f else 0.78f, elevation = 10.dp)
-            .pressable(onClick = onClick),
+            .shadow(10.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .liquidLens(lp)
+            .liquidGlassSurface(size / 2, lp, light = 0.15f + 0.8f * sel, tint = lerpC(Color(0xFF2B2B30), Color(0xFFEDEDF0), sel))
+            .clickable(src, null, role = Role.Button) { haptics.select(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription, tint = if (selected) Color(0xFF151517) else tint, modifier = Modifier.size(iconSize))
+        Icon(icon, contentDescription, tint = lerpC(tint, Color(0xFF151517), sel), modifier = Modifier.size(iconSize))
     }
 }
 
@@ -133,7 +142,6 @@ fun GlassIconButton(
 fun Modifier.linearMetal(corner: Dp? = null, sheen: () -> Float = { 0f }, pressed: () -> Float = { 0f }): Modifier = drawWithCache {
     val w = size.width; val h = size.height
     val r = corner?.toPx() ?: (h / 2f)
-    val streaks = LinearStreaks.get()
     val body = Brush.verticalGradient(
         0f to Color(0xFFF4F4F6), 0.18f to Color(0xFFDADADD), 0.55f to Color(0xFFB4B5B8), 0.82f to Color(0xFF9A9B9E), 1f to Color(0xFFC9CACD),
     )
@@ -143,7 +151,6 @@ fun Modifier.linearMetal(corner: Dp? = null, sheen: () -> Float = { 0f }, presse
     onDrawBehind {
         clipPath(path) {
             drawRect(body)
-            drawImage(streaks, dstSize = IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)), alpha = 0.55f, blendMode = BlendMode.Overlay)
             // moving specular band
             val c = w * (0.30f + 0.4f * sheen())
             drawRect(Brush.horizontalGradient(
@@ -182,40 +189,44 @@ internal object LinearStreaks {
     }
 }
 
-/** Large silver stadium button with dark label. */
+/** Primary CTA: milky liquid glass with a dark label (was brushed silver until round 3). */
 @Composable
 fun MetalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 60.du, enabled: Boolean = true) {
     val haptics = rememberHaptics()
     val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val p by animateFloatAsState(if (pressed) 1f else 0f, FFMotion.press(), label = "p")
-    val sheen by rememberInfiniteTransition(label = "sheen").animateFloat(0f, 1f, infiniteRepeatable(tween(5600, easing = LinearEasing), RepeatMode.Reverse), label = "s")
+    val lp = com.focusflight.core.designsystem.rememberLiquidPress(src)
     LaunchedEffect(src) { src.interactions.collect { if (it is PressInteraction.Press) haptics.pressDown() } }
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
-            .graphicsLayer { val k = 1f - 0.03f * p; scaleX = k; scaleY = k; alpha = if (enabled) 1f else 0.45f }
-            .shadow((18 - 10 * p).dp, RoundedCornerShape(height / 2), ambientColor = Color.Black, spotColor = Color.Black)
-            .linearMetal(sheen = { sheen }, pressed = { p })
-            .liquidGlass(src, enabled, strength = 0.8f)
-            .clickable(src, null, enabled = enabled, role = Role.Button) { haptics.engage(); onClick() },
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .shadow(18.dp, RoundedCornerShape(height / 2), ambientColor = Color.Black, spotColor = Color.Black)
+            .liquidLens(lp)
+            .liquidGlassSurface(height / 2, lp, light = 1f, tint = Color(0xFFE9E9EE))
+            .clickable(src, null, enabled = enabled, role = Role.Button) { haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Confirm); onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = FFType.label(15.5.dsp, FontWeight.Medium), color = Color(0xFF141416))
+        Text(text, style = FFType.label(16.dsp, FontWeight.SemiBold), color = Color(0xFF121214))
     }
 }
 
-/** Dark frosted stadium button (P8 "Continue"). */
+/** Secondary CTA: smoky liquid glass (P8 "Continue"). */
 @Composable
 fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 46.du, enabled: Boolean = true) {
+    val haptics = rememberHaptics()
+    val src = remember { MutableInteractionSource() }
+    val lp = com.focusflight.core.designsystem.rememberLiquidPress(src)
+    LaunchedEffect(src) { src.interactions.collect { if (it is PressInteraction.Press) haptics.tick() } }
     Box(
         modifier.fillMaxWidth().height(height)
-            .glass(corner = height / 2, tint = Color(0xFF2A2A2D), alpha = 0.92f, elevation = 14.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .pressable(enabled = enabled, onClick = onClick),
+            .shadow(14.dp, RoundedCornerShape(height / 2), ambientColor = Color.Black, spotColor = Color.Black)
+            .liquidLens(lp)
+            .liquidGlassSurface(height / 2, lp, light = 0.12f, tint = Color(0xFF34343A))
+            .clickable(src, null, enabled = enabled, role = Role.Button) { haptics.select(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Tap); onClick() },
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = FFType.label(14.dsp, FontWeight.Medium), color = FFColors.White) }
+    ) { Text(text, style = FFType.label(15.dsp, FontWeight.SemiBold), color = FFColors.White) }
 }
 
 @Composable
@@ -233,8 +244,8 @@ fun FFSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier =
     val t by animateFloatAsState(if (checked) 1f else 0f, FFMotion.puck(), label = "sw")
     Box(
         modifier.size(46.du, 28.du)
-            .background(Brush.horizontalGradient(listOf(lerpC(Color(0xFF2A2A2D), Color(0xFFDADADF), t), lerpC(Color(0xFF232326), Color(0xFFB9B9BE), t))), CircleShape)
-            .pressable(scaleDown = 0.94f, role = Role.Switch) { onChange(!checked) },
+            .background(Brush.horizontalGradient(listOf(lerpC(Color(0xFF2A2A2D), FFColors.BrassLight, t), lerpC(Color(0xFF232326), FFColors.Brass, t))), CircleShape)
+            .pressable(scaleDown = 0.94f, role = Role.Switch) { com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Toggle); onChange(!checked) },
     ) {
         Box(
             Modifier.offset(x = (3 + 18 * t).du, y = 3.du).size(22.du)
@@ -380,7 +391,8 @@ fun ChipToggle(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
     val t by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "chip")
     Row(
         modifier
-            .glass(corner = 18.du, tint = lerpC(Color(0xFF2A2A2D), Color(0xFFE8E8EB), t), alpha = 0.92f, elevation = 6.dp)
+            .shadow(6.dp, RoundedCornerShape(18.du), ambientColor = Color.Black, spotColor = Color.Black)
+            .liquidGlassSurface(18.du, null, light = 0.1f + 0.85f * t, tint = lerpC(Color(0xFF2E2E33), Color(0xFFEDEDF0), t), accent = if (selected) FFColors.Brass else null)
             .pressable(onClick = onClick)
             .padding(horizontal = 12.du, vertical = 8.du),
         verticalAlignment = Alignment.CenterVertically,

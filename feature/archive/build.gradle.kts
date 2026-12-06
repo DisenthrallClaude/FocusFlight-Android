@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:network"))
     implementation(project(":feature:focus"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)

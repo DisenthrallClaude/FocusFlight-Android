@@ -1,0 +1,15 @@
+{
+  "name": "focusflight-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "codes": "node scripts/gen-codes.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241127.0",
+    "typescript": "^5.6.3",
+    "wrangler": "^3.95.0"
+  }
+}

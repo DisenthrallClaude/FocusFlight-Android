@@ -171,3 +171,77 @@ fun AirplaneAskSheet(onChoice: (dnd: Boolean, remember: Boolean) -> Unit, onDism
     }
 }
 
+
+/** Free plan: 5 flights per calendar month. Shown when Board is tapped with none left. */
+@Composable
+fun QuotaSheet(m: com.focusflight.core.network.MemberState, onDismiss: () -> Unit, onMembership: () -> Unit) {
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.spring(0.8f, 220f)) }
+    BackHandler { onDismiss() }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value * 0.6f }.background(Color.Black).pressable(scaleDown = 1f, onClick = onDismiss))
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(start = 14.du, end = 14.du, bottom = bottomInset(18.du)).fillMaxWidth()
+                .graphicsLayer { translationY = (1f - enter.value) * 420f * density }
+                .glass(corner = 24.du, tint = Color(0xFF1F1E1C), alpha = 0.98f, elevation = 30.dp).padding(20.du),
+        ) {
+            Text(tx("FREE PLAN"), style = FFType.label(10.dsp, FontWeight.SemiBold), color = FFColors.Brass)
+            Spacer(Modifier.height(6.du))
+            Text(tx("You've flown all 5 free flights this month"), style = FFType.display(19.dsp), color = Color.White)
+            Spacer(Modifier.height(6.du))
+            Text(tx("Members fly without limits. Membership is opened with an invite code — there are no in-app payments."), style = FFType.label(11.dsp), color = FFColors.Steel200)
+            Spacer(Modifier.height(16.du))
+            com.focusflight.core.designsystem.components.MetalButton(tx("Enter invite code"), onMembership, height = 46.du)
+            Spacer(Modifier.height(9.du))
+            com.focusflight.core.designsystem.components.GlassButton(tx("Not now"), onDismiss, height = 42.du)
+            Spacer(Modifier.height(10.du))
+            Text(tx("Your free flights refill on the 1st of next month."), style = FFType.label(9.5.dsp), color = FFColors.Steel400, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
+}
+
+/** In-app update card: offer → download with progress → verify → system installer. */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.UpdateCard() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val st by com.focusflight.core.network.Updater.state.collectAsState()
+    val info = when (val s = st) {
+        is com.focusflight.core.network.UpdateState.Available -> s.info
+        is com.focusflight.core.network.UpdateState.Downloading -> s.info
+        is com.focusflight.core.network.UpdateState.Ready -> s.info
+        is com.focusflight.core.network.UpdateState.Failed -> s.info
+        else -> null
+    } ?: return
+    val zh = com.focusflight.core.data.I18n.zh
+    Column(
+        Modifier.align(Alignment.BottomCenter).padding(start = 12.du, end = 12.du, bottom = bottomInset(112.du)).fillMaxWidth()
+            .glass(corner = 22.du, tint = Color(0xFF1B1D20), alpha = 0.97f, elevation = 26.dp).padding(18.du),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.du).background(FFColors.Cyan, CircleShape))
+            Spacer(Modifier.width(8.du))
+            Text(tx("Update available") + " · ${info.versionName}", style = FFType.label(13.dsp, FontWeight.SemiBold), color = Color.White, modifier = Modifier.weight(1f))
+            if (st !is com.focusflight.core.network.UpdateState.Downloading) GlassIconButton(FFIcons.Close, { com.focusflight.core.network.Updater.dismiss(ctx) }, size = 26.du, iconSize = 12.du, contentDescription = "Later")
+        }
+        val notes = (if (zh) info.notesZh else null) ?: info.notes
+        if (notes.isNotBlank()) { Spacer(Modifier.height(8.du)); Text(notes.take(400), style = FFType.label(10.5.dsp), color = FFColors.Steel200) }
+        Spacer(Modifier.height(12.du))
+        when (val s = st) {
+            is com.focusflight.core.network.UpdateState.Downloading -> {
+                Box(Modifier.fillMaxWidth().height(6.du).background(Color.White.copy(alpha = 0.08f), CircleShape)) {
+                    Box(Modifier.fillMaxWidth(s.progress.coerceIn(0.02f, 1f)).height(6.du).background(Brush.horizontalGradient(listOf(FFColors.CyanDeep, FFColors.Cyan)), CircleShape))
+                }
+                Spacer(Modifier.height(6.du))
+                Text("${(s.progress * 100).toInt()}%  ·  ${s.bytes / 1_048_576} MB", style = FFType.label(9.5.dsp), color = FFColors.Steel300)
+            }
+            is com.focusflight.core.network.UpdateState.Ready ->
+                com.focusflight.core.designsystem.components.MetalButton(tx("Install"), { com.focusflight.core.network.Updater.install(ctx, s.file) }, height = 42.du)
+            is com.focusflight.core.network.UpdateState.Failed -> {
+                Text(tx("Download failed") + ": ${s.message}", style = FFType.label(10.dsp), color = FFColors.Amber)
+                Spacer(Modifier.height(8.du))
+                com.focusflight.core.designsystem.components.GlassButton(tx("Retry"), { com.focusflight.core.network.Updater.download(ctx, info) }, height = 40.du)
+            }
+            else -> com.focusflight.core.designsystem.components.MetalButton(tx("Download update"), { com.focusflight.core.network.Updater.download(ctx, info) }, height = 42.du)
+        }
+    }
+}

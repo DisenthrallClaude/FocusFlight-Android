@@ -1,0 +1,176 @@
+package com.focusflight.core.network
+
+import android.content.Context
+import com.focusflight.core.data.tx
+import com.focusflight.core.network.model.AuthReq
+import com.focusflight.core.network.model.QuotaReq
+import com.focusflight.core.network.model.RedeemReq
+import com.focusflight.core.network.model.UserDto
+import com.google.gson.Gson
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import retrofit2.HttpException
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** What the app knows about the account, the plan and this month's flights. */
+data class MemberState(
+    val username: String? = null,
+    val plan: String = "free",
+    val planExpiresAt: Long = 0,
+    val month: String = Membership.monthKey(),
+    val used: Int = 0,
+    val limit: Int = Membership.FREE_FLIGHTS,
+    /** null = not tried yet, false = the service could not be reached. */
+    val online: Boolean? = null,
+) {
+    val signedIn: Boolean get() = username != null
+    val isMember: Boolean get() = plan == "member" && planExpiresAt > System.currentTimeMillis()
+    val remaining: Int get() = if (isMember) Int.MAX_VALUE else (limit - used).coerceAtLeast(0)
+    val canFly: Boolean get() = isMember || used < limit
+}
+
+/**
+ * Accounts (username + password), invite-code membership and the free plan's monthly quota
+ * (5 flights per calendar month). Local first: the count is kept on the device (encrypted) and synced
+ * with the server when it is reachable — the larger of the two wins, so going offline never resets it.
+ * There is no in-app payment; membership is only granted by redeeming an invite code.
+ */
+object Membership {
+    const val FREE_FLIGHTS = 5
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val _state = MutableStateFlow(MemberState())
+    val state: StateFlow<MemberState> = _state
+    private var store: SecureStore? = null
+    private var appCtx: Context? = null
+    /** Base URL: the one update.json last announced (lets the service move without an app update), else BuildConfig. */
+    private val api by lazy {
+        val o = appCtx?.getSharedPreferences("ff_update", Context.MODE_PRIVATE)?.getString("api_base", null)
+        FocusFlightApi.create(o?.takeIf { it.startsWith("https://") } ?: BuildConfig.API_BASE_URL)
+    }
+
+    fun monthKey(now: Long = System.currentTimeMillis()): String = SimpleDateFormat("yyyy-MM", Locale.US).format(Date(now))
+
+    fun init(context: Context) {
+        if (store != null) return
+        appCtx = context.applicationContext
+        val st = SecureStore.get(context)
+        store = st
+        scope.launch {
+            val m = monthKey()
+            val used = st.get("quota_$m")?.toIntOrNull() ?: 0
+            val user = st.get("user")?.let { runCatching { Gson().fromJson(it, UserDto::class.java) }.getOrNull() }
+            _state.value = MemberState(username = user?.username, plan = user?.plan ?: "free", planExpiresAt = user?.planExpiresAt ?: 0, month = m, used = used)
+            refresh()
+        }
+    }
+
+    private suspend fun token(): String? = store?.get("token")
+
+    private suspend fun saveUser(token: String?, u: UserDto?) {
+        val st = store ?: return
+        if (token != null) st.put("token", token)
+        st.put("user", u?.let { Gson().toJson(it) })
+        _state.value = _state.value.copy(username = u?.username, plan = u?.plan ?: "free", planExpiresAt = u?.planExpiresAt ?: 0)
+    }
+
+    /** Pulls the account + this month's server count (no-op when signed out or offline). */
+    suspend fun refresh(): Result<Unit> = call {
+        val t = token() ?: return@call
+        val me = api.me("Bearer $t")
+        saveUser(null, me.user)
+        me.quota?.let { q -> mergeUsed(q.month, q.used) }
+    }
+
+    suspend fun register(username: String, password: String): Result<Unit> = call {
+        val r = api.register(AuthReq(username.trim(), password))
+        saveUser(r.token, r.user); pushLocalCount()
+    }
+
+    suspend fun login(username: String, password: String): Result<Unit> = call {
+        val r = api.login(AuthReq(username.trim(), password))
+        saveUser(r.token, r.user); refresh(); pushLocalCount()
+    }
+
+    suspend fun logout() { store?.put("token", null); saveUser(null, null) }
+
+    suspend fun redeem(code: String): Result<Int> {
+        var days = 0
+        return call {
+            val t = token() ?: throw IllegalStateException(tx("Sign in first to redeem an invite code"))
+            val r = api.redeem("Bearer $t", RedeemReq(code.trim().uppercase(Locale.US)))
+            saveUser(null, r.user); days = r.planDays
+        }.map { days }
+    }
+
+    /** Counts one flight against this month (call when a flight takes off). */
+    fun consumeFlight() {
+        val m = monthKey()
+        val s = _state.value
+        val used = (if (s.month == m) s.used else 0) + 1
+        _state.value = s.copy(month = m, used = used)
+        scope.launch {
+            store?.put("quota_$m", used.toString())
+            call { val t = token() ?: return@call; val q = api.consume("Bearer $t", QuotaReq(m)).quota; mergeUsed(q.month, q.used) }
+        }
+    }
+
+    /** Re-reads the month (a new calendar month resets the free count). */
+    fun rollMonth() {
+        val m = monthKey()
+        if (_state.value.month != m) scope.launch { _state.value = _state.value.copy(month = m, used = store?.get("quota_$m")?.toIntOrNull() ?: 0) }
+    }
+
+    private suspend fun pushLocalCount() {
+        val t = token() ?: return
+        val s = _state.value
+        runCatching { val q = api.quota("Bearer $t", s.month).quota; mergeUsed(q.month, q.used) }
+    }
+
+    private suspend fun mergeUsed(month: String, serverUsed: Int) {
+        if (month != _state.value.month) return
+        val used = maxOf(serverUsed, _state.value.used)
+        _state.value = _state.value.copy(used = used)
+        store?.put("quota_$month", used.toString())
+    }
+
+    /** Runs a service call, turning transport/HTTP failures into user-facing messages. */
+    private suspend fun call(block: suspend () -> Unit): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            block(); _state.value = _state.value.copy(online = true); Result.success(Unit)
+        } catch (e: HttpException) {
+            _state.value = _state.value.copy(online = true)
+            val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+            val code = runCatching { Gson().fromJson(body, com.focusflight.core.network.model.ErrorRes::class.java).error }.getOrNull() ?: ""
+            Result.failure(IllegalStateException(message(e.code(), code)))
+        } catch (e: IOException) {
+            _state.value = _state.value.copy(online = false)
+            Result.failure(IllegalStateException(tx("The FocusFlight service can't be reached right now. Your flights still count on this phone — try again later.")))
+        } catch (e: IllegalStateException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(tx("Something went wrong. Please try again.")))
+        }
+    }
+
+    private fun message(http: Int, code: String): String = when (code) {
+        "username_taken" -> tx("That username is taken")
+        "invalid_username" -> tx("Use 3–24 letters, digits or _")
+        "weak_password" -> tx("Password needs at least 8 characters")
+        "bad_credentials" -> tx("Wrong username or password")
+        "code_not_found" -> tx("That invite code doesn't exist")
+        "code_expired" -> tx("That invite code has expired")
+        "code_used_up" -> tx("That invite code has no uses left")
+        "already_redeemed" -> tx("You've already redeemed this code")
+        "unauthorized" -> tx("Please sign in again")
+        "rate_limited" -> tx("Too many attempts — wait a minute")
+        else -> if (http >= 500) tx("The FocusFlight service is having trouble. Try again later.") else tx("Request failed") + " ($http)"
+    }
+}

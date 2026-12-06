@@ -1,0 +1,14 @@
+name = "focusflight-api"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "focusflight"
+database_id = "4aabdd1e-6ce6-4d3c-a8de-d17df5380843"   # written by deploy.sh
+migrations_dir = "migrations"
+
+[vars]
+FREE_FLIGHTS = "5"
+# ADMIN_TOKEN is a secret: `wrangler secret put ADMIN_TOKEN` (deploy.sh does it from secrets/)

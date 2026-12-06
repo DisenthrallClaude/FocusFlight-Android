@@ -85,6 +85,7 @@ class ArchiveActions(
     val onExplore3D: () -> Unit = {},
     val onWorldCard: () -> Unit = {},
     val onPref: (PrefPage) -> Unit = {},
+    val onMembership: () -> Unit = {},
 )
 
 internal val SectionLabel = Color(0xFF8E8E93)
@@ -104,15 +105,12 @@ fun ArchiveScreen(modifier: Modifier = Modifier, actions: ArchiveActions = Archi
     Box(modifier.fillMaxSize()) {
         ArchiveBackdrop()
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = topInset(24.2.du)).padding(horizontal = 18.du)) {
+            // round 3: the WORLD map row is replaced by a sealed airmail letter that opens into the member card
+            val member by com.focusflight.core.network.Membership.state.collectAsState()
+            MembershipLetter(member, Modifier.fillMaxWidth().height(206.du), actions.onMembership)
+            Spacer(Modifier.height(22.du))
             RecentFlightCard(flights.firstOrNull(), Modifier.fillMaxWidth().height(127.du)) { flights.firstOrNull()?.let { actions.onOpenFlight(it.id) } }
             Spacer(Modifier.height(24.du))
-            SectionHeader(tx("WORLD"))
-            Spacer(Modifier.height(10.6.du))
-            Row(horizontalArrangement = Arrangement.spacedBy(13.du)) {
-                YourGlobeCard(Modifier.weight(1f).height(146.6.du), actions.onExplore3D)
-                WorldCardTile(flights, Modifier.weight(1f).height(146.6.du), actions.onWorldCard)
-            }
-            Spacer(Modifier.height(29.6.du))
             AirportsCard(visits.size, Modifier.fillMaxWidth().height(148.du), actions.onAirports)
             Spacer(Modifier.height(25.du))
             SectionHeader(tx("PREFERENCES"))

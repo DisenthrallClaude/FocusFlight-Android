@@ -45,6 +45,7 @@ import com.focusflight.core.designsystem.LocalDesignScale
 import com.focusflight.core.designsystem.MetalFinish
 import com.focusflight.core.designsystem.PillShape
 import com.focusflight.core.designsystem.brushedMetal
+import com.focusflight.core.designsystem.liquidGlassSurface
 import com.focusflight.core.designsystem.dsp
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.glass
@@ -97,7 +98,7 @@ fun FlightNavBar(
                     scaleX = 1f + stretch; scaleY = 1f - stretch * 0.45f
                 }
                 .shadow(10.dp, PillShape, ambientColor = Color.Black, spotColor = Color.Black)
-                .brushedMetal(MetalFinish.Graphite, sheenAngle = { sweep }),
+                .liquidGlassSurface(30.du, null, light = 0.22f, tint = Color(0xFF3A3A40)),
         )
         NavGeometry.SLOT_CENTERS.forEachIndexed { i, cx ->
             val tab = FlightTab.entries[i]

@@ -52,7 +52,19 @@ object FFSound {
         }
     }
 
-    private fun toPcm(d: DoubleArray): ShortArray = ShortArray(d.size) { (d[it].coerceIn(-1.0, 1.0) * 32767 * 0.8).toInt().toShort() }
+    private fun toPcm(d: DoubleArray): ShortArray { val g = FFAudio.volume.toDouble(); return ShortArray(d.size) { (d[it].coerceIn(-1.0, 1.0) * 32767 * 0.8 * g).toInt().toShort() } }
+
+    /** Soft glassy UI click: a damped 2.4 kHz ping over a few ms of filtered noise. */
+    fun click(gain: Float = 0.3f) {
+        val n = (SR * 0.03).toInt()
+        val r = Random(System.nanoTime())
+        val out = DoubleArray(n) { i ->
+            val t = i.toDouble() / SR
+            val e = exp(-t / 0.006)
+            (sin(2 * PI * 2400 * t) * 0.6 + r.nextDouble(-1.0, 1.0) * 0.25) * e * gain
+        }
+        play(toPcm(out))
+    }
 
     /** "Ding-dong" cabin chime (boarding, takeoff, landing). */
     fun chime() {

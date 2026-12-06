@@ -193,7 +193,8 @@ fun FlightJourneyScreen(
     }
     LaunchedEffect(Unit) {
         if (!intro || freezeAt != null) return@LaunchedEffect
-        delay(3600); haptics.engage(); delay(1900); haptics.tick(); delay(6800); haptics.settle()
+        com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.EngineSpool)
+        delay(3600); haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Takeoff); delay(1900); haptics.tick(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.GearUp); delay(6800); haptics.settle(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Chime, 0.6f)
     }
     // weather every 10 min (Open-Meteo)
     LaunchedEffect(b.to.iata) {
@@ -214,8 +215,8 @@ fun FlightJourneyScreen(
         onDispose { view.keepScreenOn = false }
     }
     DisposableEffect(prefs.settings.ambience) {
-        if (prefs.settings.ambience) FFSound.startAmbience() else FFSound.stopAmbience()
-        onDispose { FFSound.stopAmbience() }
+        if (prefs.settings.ambience) { com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Cabin); com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Engine) } else com.focusflight.core.designsystem.FFAudio.stopAllLoops()
+        onDispose { com.focusflight.core.designsystem.FFAudio.stopAllLoops() }
     }
 
     // ---- fullscreen: hide system bars ----
@@ -242,7 +243,7 @@ fun FlightJourneyScreen(
             landK.snapTo(0f)
             landK.animateTo(1f, tween(4200, easing = LinearEasing))
             ending = Ending.Landed
-            haptics.pop(); FFSound.chime()
+            haptics.pop(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Touchdown); delay(900); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Arrival)
             if (demo) { delay(3800); onExit() }
         }
     }
@@ -441,7 +442,7 @@ fun FlightJourneyScreen(
             InFlightChrome(
                 f = f, now = now, alpha = chromeA, mode = mode, dnd = dnd, porthole = porthole, weather = weather,
                 freezeProgress = freezeProgress,
-                onPause = { if (f.paused) FlightSession.resume() else FlightSession.pause(); haptics.select() },
+                onPause = { if (f.paused) { FlightSession.resume(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Resume) } else { FlightSession.pause(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Pause) }; haptics.select() },
                 onDnd = { val target = !dnd; if (Dnd.set(ctx, target)) { dnd = target; toast = if (target) tx("Airplane mode · Do Not Disturb on") else tx("Do Not Disturb off") } else toast = tx("Allow Do Not Disturb access for FocusFlight") },
                 onWindow = { porthole = !porthole },
                 onRoute = { mode = if (mode == ViewMode.Overview) ViewMode.Follow else ViewMode.Overview },

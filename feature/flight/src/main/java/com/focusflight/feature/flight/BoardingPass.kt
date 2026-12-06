@@ -123,7 +123,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
     fun release() {
         if (released) return
         released = true
-        haptics.engage(); FFSound.rip()
+        haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperRip)
         scope.launch {
             // paper sheet: gravity against strong air drag, a leaf-like flutter about the long axis
             // that couples into sideways glide, spin that slowly dies out
@@ -153,7 +153,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
             delay(900)
             var last = 0f
             tear.animateTo(1f, tween(1500, easing = LinearEasing)) {
-                if (value - last > 0.06f) { last = value; haptics.tear(0.3f + value * 0.5f); FFSound.tear(0.35f + value * 0.5f) }
+                if (value - last > 0.06f) { last = value; haptics.tear(0.3f + value * 0.5f); if (!com.focusflight.core.designsystem.FFAudio.has(com.focusflight.core.designsystem.Sfx.PaperTear) || value < 0.07f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperTear, 0.35f + value * 0.5f, 0.9f + value * 0.3f) }
             }
             release()
         }
@@ -195,7 +195,7 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
                                         val f = (x / size.width).coerceIn(0f, 1f)
                                         if (f > tear.value) {
                                             scope.launch { tear.snapTo(f) }
-                                            if (f - lastTick > 0.05f) { lastTick = f; haptics.tear(0.25f + f * 0.6f); FFSound.tear(0.35f + f * 0.5f) }
+                                            if (f - lastTick > 0.05f) { lastTick = f; haptics.tear(0.25f + f * 0.6f); if (!com.focusflight.core.designsystem.FFAudio.has(com.focusflight.core.designsystem.Sfx.PaperTear) || f < 0.06f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperTear, 0.35f + f * 0.5f, 0.9f + f * 0.3f) }
                                         }
                                         if (f > 0.93f) release()
                                     }
