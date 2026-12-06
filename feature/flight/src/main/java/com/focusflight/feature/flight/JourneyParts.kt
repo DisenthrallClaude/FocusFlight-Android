@@ -1,5 +1,6 @@
 package com.focusflight.feature.flight
 
+import com.focusflight.core.data.tx
 import androidx.compose.animation.core.Animatable
 import com.focusflight.core.data.short
 import com.focusflight.core.data.distanceValue

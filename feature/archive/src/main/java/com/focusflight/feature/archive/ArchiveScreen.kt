@@ -1,5 +1,6 @@
 package com.focusflight.feature.archive
 
+import com.focusflight.core.data.tx
 import androidx.compose.animation.core.animateFloat
 import com.focusflight.core.data.formatDistance
 import com.focusflight.core.data.LocalDistanceUnit

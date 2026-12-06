@@ -1,5 +1,6 @@
 package com.focusflight.feature.stats
 
+import com.focusflight.core.data.tx
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState

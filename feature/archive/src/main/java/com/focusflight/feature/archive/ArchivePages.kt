@@ -1,5 +1,6 @@
 package com.focusflight.feature.archive
 
+import com.focusflight.core.data.tx
 import android.content.Intent
 import com.focusflight.core.data.formatDistance
 import com.focusflight.core.data.LocalDistanceUnit
