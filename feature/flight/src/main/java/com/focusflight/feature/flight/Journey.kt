@@ -91,6 +91,9 @@ enum class ViewMode { Follow, North, Overview, Free }
 
 enum class Ending { None, Landing, Landed, Canceled }
 
+/** P11: the aircraft sits at 60 % of the screen height (follow / north-up), so most of the map lies ahead of it. */
+internal const val PLANE_Y = 0.60f
+
 internal fun ss(a: Float, b: Float, x: Float): Float { val t = ((x - a) / (b - a)).coerceIn(0f, 1f); return t * t * (3 - 2 * t) }
 internal fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
 internal fun lerpD(a: Double, b: Double, t: Double) = a + (b - a) * t
@@ -99,7 +102,7 @@ internal fun easeInOut(t: Float): Float { val x = t.coerceIn(0f, 1f); return if 
 
 private fun lerpCam(a: Cam, b: Cam, t: Float): Cam {
     val k = t.toDouble()
-    return Cam(lerpD(a.lat, b.lat, k), lerpD(a.lon, b.lon, k), lerpD(a.zoom, b.zoom, k), lerpD(a.tilt, b.tilt, k), (lerpAngle(a.bearing, b.bearing, k) + 360) % 360)
+    return Cam(lerpD(a.lat, b.lat, k), lerpD(a.lon, b.lon, k), lerpD(a.zoom, b.zoom, k), lerpD(a.tilt, b.tilt, k), (lerpAngle(a.bearing, b.bearing, k) + 360) % 360, lerpD(a.padTop, b.padTop, k))
 }
 
 /** Metres per dp at a latitude / zoom (MapLibre: 512 dp world tile at z0). */
@@ -151,6 +154,7 @@ fun FlightJourneyScreen(
     var look by remember { mutableStateOf(MapLook.Graphite) }
     LaunchedEffect(prefs.flightMapLook, lookOverride) { (lookOverride ?: MapLook.entries.firstOrNull { it.name == prefs.flightMapLook })?.let { look = it } }
     var fullscreen by remember { mutableStateOf(false) }
+    var stylesOpen by remember { mutableStateOf(false) }
     var porthole by remember { mutableStateOf(openWindow != null) }
     var windowFull by remember { mutableStateOf(openWindow != null) }
     var windowOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
@@ -185,7 +189,15 @@ fun FlightJourneyScreen(
     }
 
     // ---- clocks ----
-    LaunchedEffect(Unit) { while (true) withFrameNanos { now = System.currentTimeMillis() } }
+    // round 4: the whole screen recomposes when `now` changes — tick it at the tier's rate, not every vsync
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) withFrameNanos {
+            val t = System.currentTimeMillis()
+            val hz = when (com.focusflight.core.designsystem.FFPerf.tier) { com.focusflight.core.designsystem.Tier.High -> 30; com.focusflight.core.designsystem.Tier.Medium -> 20; com.focusflight.core.designsystem.Tier.Low -> 10 }
+            if (t - last >= 1000L / hz || clock.isRunning || landK.isRunning) { now = t; last = t }
+        }
+    }
     LaunchedEffect(freezeAt) {
         if (freezeAt != null || !intro) return@LaunchedEffect
         clock.animateTo(Take.PASS_END - 0.4f, tween(((Take.PASS_END - 0.4f) * 1000).toInt(), easing = LinearEasing))
@@ -219,18 +231,33 @@ fun FlightJourneyScreen(
         view.keepScreenOn = prefs.settings.keepScreenOn
         onDispose { view.keepScreenOn = false }
     }
-    DisposableEffect(prefs.settings.ambience) {
-        if (prefs.settings.ambience) { com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Cabin) } else com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Cabin)
-        onDispose { com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Cabin); com.focusflight.core.designsystem.FFAudio.stopStreams() }
+    // ---- round 4: white noise (Settings → White noise, default cabin) loops for the whole flight ----
+    // Root cause of "no sound in flight": the old cabin-ambience switch defaulted to off.
+    val noise = prefs.settings.whiteNoise
+    val noiseLoop = when (noise) {
+        com.focusflight.core.data.WhiteNoise.Cabin -> com.focusflight.core.designsystem.Loop.Cabin
+        com.focusflight.core.data.WhiteNoise.Rain -> com.focusflight.core.designsystem.Loop.Rain
+        com.focusflight.core.data.WhiteNoise.Wind -> com.focusflight.core.designsystem.Loop.Wind
+        com.focusflight.core.data.WhiteNoise.Off -> null
     }
+    val noiseOn = noiseLoop != null && prefs.settings.sounds && ending == Ending.None
+    DisposableEffect(noiseLoop, noiseOn) {
+        if (noiseOn && noiseLoop != null) { com.focusflight.core.designsystem.FFAudio.enabled = true; com.focusflight.core.designsystem.FFAudio.startLoop(noiseLoop) }
+        onDispose { noiseLoop?.let { com.focusflight.core.designsystem.FFAudio.stopLoop(it) } }
+    }
+    DisposableEffect(Unit) { onDispose { com.focusflight.core.designsystem.FFAudio.stopStreams() } }
+    LaunchedEffect(noiseLoop, f.paused) { noiseLoop?.let { com.focusflight.core.designsystem.FFAudio.setLoopGain(it, if (f.paused) 0.3f else 1f) } }
 
     // ---- window ambience: wind through the clouds while the cabin window is open, rain when it rains outside ----
     val raining = weather?.code?.let { it in 51..67 || it in 80..82 || it in 95..99 } == true
-    DisposableEffect(windowFull, portholeView, raining, prefs.settings.sounds) {
+    DisposableEffect(windowFull, portholeView, raining, prefs.settings.sounds, noiseLoop) {
+        val L = com.focusflight.core.designsystem.Loop
+        val A = com.focusflight.core.designsystem.FFAudio
         val open = windowFull && prefs.settings.sounds
-        if (open && portholeView != com.focusflight.core.data.PortholeView.City) com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Wind) else com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Wind)
-        if (open && raining) com.focusflight.core.designsystem.FFAudio.startLoop(com.focusflight.core.designsystem.Loop.Rain) else com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Rain)
-        onDispose { com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Wind); com.focusflight.core.designsystem.FFAudio.stopLoop(com.focusflight.core.designsystem.Loop.Rain) }
+        // extra beds while the window is open, never touching the one the user chose as white noise
+        if (noiseLoop != L.Wind) { if (open) A.startLoop(L.Wind) else A.stopLoop(L.Wind) }
+        if (noiseLoop != L.Rain) { if (open && raining) A.startLoop(L.Rain) else A.stopLoop(L.Rain) }
+        onDispose { if (noiseLoop != L.Wind) A.stopLoop(L.Wind); if (noiseLoop != L.Rain) A.stopLoop(L.Rain) }
     }
     // a soft reminder five minutes before landing (only on flights longer than 15 min)
     val remindAt = remember(f.startedAt) { if (b.minutes > 15) (b.minutes - 5) / b.minutes.toFloat() else 2f }
@@ -271,24 +298,28 @@ fun FlightJourneyScreen(
         val wPx = constraints.maxWidth.toFloat(); val hPx = constraints.maxHeight.toFloat()
         val hDp = hPx / dens
         val anchorP9 = Offset(wPx * 0.5f, hPx * 0.27f)
-        val anchorP11 = Offset(wPx * 0.51f, hPx * 0.44f)
+        val anchorP11 = Offset(wPx * 0.5f, hPx * PLANE_Y)
         val km = Geo.distanceKm(b.from.lat, b.from.lon, b.to.lat, b.to.lon).coerceAtLeast(5.0)
 
         // ---------- camera keyframes ----------
+        // round 4: heading-up follow camera. Target = the aircraft itself, tilted, rotated to the course; the focal
+        // point is pushed down with camera padding so the plane sits at 60 % height and the route runs straight up
+        // ahead of its nose. North-up keeps the same framing without rotation / tilt.
+        val tierLow = com.focusflight.core.designsystem.FFPerf.tier == com.focusflight.core.designsystem.Tier.Low
+        val followTilt = if (tierLow) 35.0 else 50.0
+        val padTopPx = (2.0 * (PLANE_Y - 0.5) * hPx)
         fun followCam(p: Pair<Double, Double>, crs: Double, m: ViewMode): Cam {
             val tb = System.currentTimeMillis() / 1000.0
-            val breathe = if (reduceMotion || freezeAt != null) 0.0 else 1.0
-            val z = 12.6 + 0.12 * sin(tb * 2 * PI / 9.0) * breathe
-            val bearing = (if (m == ViewMode.North) 0.0 else (crs + 40.0) % 360) + 1.6 * sin(tb * 2 * PI / 13.0) * breathe
-            val offKm = (0.5 - 0.44) * hDp * mpd(p.first, z) / 1000.0
-            val c = Geo.destination(p.first, p.second, bearing + 180.0, offKm)
-            return Cam(c.first, c.second, z, 0.0, bearing)
+            val breathe = if (reduceMotion || freezeAt != null || tierLow) 0.0 else 1.0
+            val z = 12.4 + 0.08 * sin(tb * 2 * PI / 9.0) * breathe
+            return if (m == ViewMode.North) Cam(p.first, p.second, z, 0.0, 0.0, padTopPx)
+            else Cam(p.first, p.second, z, followTilt, (crs + 360.0) % 360.0, padTopPx)
         }
-        // P9/P10 play over the stylised city; the real map waits underneath at the P11 follow camera
-        // round 3: while the city covers it, the map holds the exact P11 follow framing (same zoom level,
-        // no breathing) so its tiles are already loaded when the shot hands over — the old zoom-out made
-        // MapLibre cancel and re-request a whole zoom level at the reveal (grey map on slow GPUs/emulators)
-        fun introCam(tt: Float): Cam = followCam(pos, course, ViewMode.Follow).let { c -> c.copy(zoom = 12.6, tilt = 0.0) }
+        // P9/P10 play over the stylised city; the real map waits underneath at the P11 framing (same zoom, so its tiles
+        // are loaded at the reveal), tilting into the follow view only during the last second of the shot
+        fun introCam(tt: Float): Cam = followCam(pos, course, ViewMode.Follow).let { c ->
+            c.copy(zoom = 12.4, tilt = followTilt * easeInOut((tt - (Take.END - 1.3f)) / 1.3f).toDouble())
+        }
         fun landCam(k: Float): Cam {
             val from = landFrom ?: followCam(pos, course, mode)
             val to = Cam(b.to.lat, b.to.lon, 15.2, 58.0, routeCourse)
@@ -299,13 +330,31 @@ fun FlightJourneyScreen(
         LaunchedEffect(controller.ready, mode, ending) {
             if (!controller.ready) return@LaunchedEffect
             if (mode == ViewMode.Overview && ending == Ending.None && clock.value >= Take.END) {
+                // drop the follow padding / tilt first, then fit the whole route
+                controller.camera()?.let { controller.animate(it.copy(padTop = 0.0, tilt = 0.0), 350) }
+                delay(360)
                 val pts = (0..32).map { Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, it / 32.0) }
                 controller.fit(pts, (90 * dens).toInt(), 1400)
                 return@LaunchedEffect
             }
+            var lastMove = 0L
+            // switching back to follow / north-up glides into the new framing instead of jumping
+            if ((mode == ViewMode.Follow || mode == ViewMode.North) && ending == Ending.None && clock.value >= Take.END) {
+                val pr = (freezeProgress ?: f.progress()).toDouble()
+                val p0 = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, pr)
+                val p1 = Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, (pr + 0.002).coerceAtMost(1.0))
+                controller.animate(followCam(p0, if (pr < 0.998) Geo.bearing(p0.first, p0.second, p1.first, p1.second) else routeCourse, mode), 700)
+                delay(720)
+            }
             while (true) {
                 withFrameNanos { }
+                val hz = com.focusflight.core.designsystem.FFPerf.mapHz
+                val nowMs = System.currentTimeMillis()
                 val tt = clock.value
+                val smooth = tt < Take.END || ending != Ending.None
+                if (!smooth && nowMs - lastMove < 1000L / hz) continue
+                val dtMs = (nowMs - lastMove).coerceIn(16L, 250L).toInt()
+                lastMove = nowMs
                 val cam = when {
                     ending != Ending.None -> landCam(landK.value)
                     tt < Take.END -> introCam(tt)
@@ -317,7 +366,7 @@ fun FlightJourneyScreen(
                     }
                     else -> null
                 }
-                if (cam != null) controller.move(cam)
+                if (cam != null) { if (smooth || hz >= 30) controller.move(cam) else controller.easeLinear(cam, dtMs + 20) }
             }
         }
         // labels / route layers per phase
@@ -333,8 +382,8 @@ fun FlightJourneyScreen(
             controller.setPoints(listOf(b.from.lat to b.from.lon, b.to.lat to b.to.lon))
             lastTrail = -1f
         }
-        LaunchedEffect(controller.ready, (progress * 400).toInt()) {
-            if (!controller.ready || progress - lastTrail < 0.002f) return@LaunchedEffect
+        LaunchedEffect(controller.ready, (progress * 200).toInt()) {
+            if (!controller.ready || progress - lastTrail < 0.005f) return@LaunchedEffect
             lastTrail = progress
             val n = 48
             controller.setTrail((0..n).map { Geo.interpolate(b.from.lat, b.from.lon, b.to.lat, b.to.lon, it.toDouble() / n * progress) })
@@ -359,7 +408,10 @@ fun FlightJourneyScreen(
         if (city != null && inIntro && cityA > 0.005f) CityStage(city, push = { push }, drift = { drift }, alpha = { cityA })
 
         // ---------- plane geometry (screen space) ----------
-        val tick = controller.cameraTick
+        // only subscribe to camera ticks when the overlay really re-projects (intro / landing / free / overview):
+        // in follow & north-up the aircraft is pinned to the camera focal point, so the screen stays still
+        val needProject = inIntro || ending != Ending.None || mode == ViewMode.Free || mode == ViewMode.Overview
+        val tick = if (needProject) controller.cameraTick else 0
         fun arcPoint(u: Float, lift: Float): Offset? {
             val c = city ?: return null; val fr = frame ?: return null
             val p = c.routeAt(u)
@@ -368,12 +420,23 @@ fun FlightJourneyScreen(
         val liftPx = 1f
         val uIntro = lerpF(0.05f, 0.43f, easeInOut((t - Take.PASS_END) / (Take.ROUTE_END - Take.PASS_END)))
         tick.hashCode()
-        val planeGround = controller.project(pos.first, pos.second)
+        val planeGround = if (needProject) controller.project(pos.first, pos.second) else null
         val arcNow = arcPoint(uIntro, liftPx)
         val arcAhead = arcPoint((uIntro + 0.01f).coerceAtMost(1f), liftPx)
         val tangent = if (arcNow != null && arcAhead != null) Math.toDegrees(atan2((arcAhead.x - arcNow.x).toDouble(), -(arcAhead.y - arcNow.y).toDouble())).toFloat() else 0f
-        val camBearing = controller.camera()?.bearing ?: 0.0
-        val cruiseHeading = (course - camBearing).toFloat()
+        val camNow = controller.camera()
+        val camBearing = camNow?.bearing ?: 0.0
+        val camTilt = (camNow?.tilt ?: 0.0).toFloat()
+        // round 4: the nose points where the route really goes on screen — project the aircraft and a point 20 km ahead
+        // on its great circle; correct under any map rotation and tilt (falls back to course − bearing)
+        fun screenHeading(lat: Double, lon: Double, crs: Double): Float {
+            val a = controller.project(lat, lon); val ah = Geo.destination(lat, lon, crs, 20.0)
+            val bb = controller.project(ah.first, ah.second)
+            return if (a != null && bb != null && (bb - a).getDistanceSquared() > 4f) Math.toDegrees(atan2((bb.x - a.x).toDouble(), -(bb.y - a.y).toDouble())).toFloat()
+            else (crs - camBearing).toFloat()
+        }
+        val cruiseHeading = if (needProject) screenHeading(pos.first, pos.second, course) else 0f
+        val followElev = 90f - camTilt.coerceIn(0f, 60f)
 
         val planePos: Offset
         val planeHeading: Float
@@ -385,7 +448,7 @@ fun FlightJourneyScreen(
                 val dest = controller.project(b.to.lat, b.to.lon) ?: anchorP11
                 val k = easeInOut(landK.value)
                 planePos = Offset(lerpF(from.x, dest.x, k), lerpF(from.y, dest.y, k))
-                planeHeading = (routeCourse - camBearing).toFloat()
+                planeHeading = screenHeading(b.to.lat, b.to.lon, routeCourse)
                 planeSpan = lerpF(0.47f, 0.2f, k)
                 planeElev = lerpF(62f, 88f, k)
             }
@@ -408,12 +471,13 @@ fun FlightJourneyScreen(
                 val e = easeInOut((t - Take.ROUTE_END) / (Take.END - Take.ROUTE_END))
                 val a = arcNow ?: anchorP11
                 planePos = Offset(lerpF(a.x, anchorP11.x, e), lerpF(a.y, anchorP11.y, e))
-                planeHeading = lerpAngle(tangent.toDouble(), -40.0, e.toDouble()).toFloat()
-                planeSpan = lerpF(0.185f, 0.47f, e); planeElev = 62f
+                planeHeading = lerpAngle(tangent.toDouble(), 0.0, e.toDouble()).toFloat()
+                planeSpan = lerpF(0.185f, 0.42f, e); planeElev = lerpF(62f, followElev, e)
             }
-            mode == ViewMode.Follow -> { planePos = anchorP11; planeHeading = -40f; planeSpan = 0.47f; planeElev = 62f }
-            mode == ViewMode.North -> { planePos = anchorP11; planeHeading = course.toFloat(); planeSpan = 0.47f; planeElev = 62f }
-            else -> { planePos = planeGround ?: anchorP11; planeHeading = cruiseHeading; planeSpan = 0.3f; planeElev = 66f }
+            // heading-up: the map turns under the aircraft, the nose always points straight up the screen
+            mode == ViewMode.Follow -> { planePos = anchorP11; planeHeading = 0f; planeSpan = 0.42f; planeElev = 90f - followTilt.toFloat() }
+            mode == ViewMode.North -> { planePos = anchorP11; planeHeading = course.toFloat(); planeSpan = 0.42f; planeElev = 90f }
+            else -> { planePos = planeGround ?: anchorP11; planeHeading = cruiseHeading; planeSpan = 0.3f; planeElev = 90f - camTilt }
         }
         LaunchedEffect(ending) { if (ending == Ending.Landing && landPlaneFrom == null) landPlaneFrom = planePos }
 
@@ -425,8 +489,9 @@ fun FlightJourneyScreen(
 
         // ---------- contrails + airliner ----------
         val trails = if (ending == Ending.None) ss(Take.END - 1.2f, Take.END, t) else 1f - ss(0f, 0.5f, landK.value)
-        if (!inIntro && ending == Ending.None) CloudPass(now, below = true, modifier = Modifier.fillMaxSize(), reduceMotion = reduceMotion)
-        if (trails > 0.01f) Contrails(planePos, planeHeading, planeSpan * wPx, trails, now)
+        val P = com.focusflight.core.designsystem.FFPerf
+        if (!inIntro && ending == Ending.None && P.cloudShadows) CloudPass(now, below = true, modifier = Modifier.fillMaxSize(), reduceMotion = reduceMotion)
+        if (trails > 0.01f && P.contrails) Contrails(planePos, planeHeading, planeSpan * wPx, trails, now)
         val boxPx = wPx
         Box(
             Modifier.offset { IntOffset((planePos.x - boxPx / 2).toInt(), (planePos.y - boxPx / 2).toInt()) }
@@ -436,10 +501,10 @@ fun FlightJourneyScreen(
                 pose = { AirlinerPose(heading = planeHeading, elevation = planeElev, spanFrac = planeSpan, bank = if (inIntro || reduceMotion) 0f else 2.2f * sin(now / 7000.0 * 2 * PI).toFloat()) },
                 shadowAlpha = { 1f - ss(Take.PASS_END, Take.PASS_END + 1.2f, clock.value) + if (ending != Ending.None) ss(0.6f, 1f, landK.value) else 0f },
             )
-            if (!inIntro || t > Take.CLIMB_END) NavLights(planeHeading, planeSpan, now)
+            if ((!inIntro || t > Take.CLIMB_END) && P.contrails) NavLights(planeHeading, planeSpan, now)
         }
 
-        if (!inIntro && ending == Ending.None) CloudPass(now, below = false, modifier = Modifier.fillMaxSize(), reduceMotion = reduceMotion)
+        if (!inIntro && ending == Ending.None && P.tier != com.focusflight.core.designsystem.Tier.Low) CloudPass(now, below = false, modifier = Modifier.fillMaxSize(), reduceMotion = reduceMotion)
 
         // ---------- P9 boarding layer (covers the map while it loads) ----------
         val passA = 1f - ss(Take.PASS_END - 0.2f, Take.PASS_END + 1.1f, t)
@@ -463,11 +528,10 @@ fun FlightJourneyScreen(
                 onPause = { if (f.paused) { FlightSession.resume(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Resume) } else { FlightSession.pause(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Pause) }; haptics.select() },
                 onDnd = { val target = !dnd; if (Dnd.set(ctx, target)) { dnd = target; toast = if (target) tx("Airplane mode · Do Not Disturb on") else tx("Do Not Disturb off") } else toast = tx("Allow Do Not Disturb access for FocusFlight") },
                 onWindow = { porthole = !porthole },
-                onRoute = { mode = if (mode == ViewMode.Overview) ViewMode.Follow else ViewMode.Overview },
-                onCompass = { mode = when (mode) { ViewMode.Follow -> ViewMode.North; else -> ViewMode.Follow }; toast = if (mode == ViewMode.Follow) tx("Following the aircraft") else tx("North up") },
-                onMapStyle = {
-                    val next = MapLook.entries[(look.ordinal + 1) % MapLook.entries.size]
-                    look = next; toast = "Map · ${next.label}"
+                onMode = { m -> if (m != mode) { mode = m; haptics.select(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Select) } else if (m == ViewMode.Follow) mode = ViewMode.Follow },
+                look = look, stylesOpen = stylesOpen, onStyles = { stylesOpen = !stylesOpen; haptics.tick() },
+                onPickLook = { next ->
+                    look = next; stylesOpen = false; haptics.select(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.MapSelect)
                     scope.launch { graph.prefs.update { it.copy(flightMapLook = next.name) } }
                 },
                 onFullscreen = { fullscreen = true },

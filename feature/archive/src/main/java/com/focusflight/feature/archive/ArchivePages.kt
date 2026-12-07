@@ -69,6 +69,7 @@ import com.focusflight.core.data.LocalAppGraph
 import com.focusflight.core.data.Preferences
 import com.focusflight.core.data.PortholeView
 import com.focusflight.core.data.TakeoffCity
+import com.focusflight.core.designsystem.tapProbe
 import com.focusflight.core.designsystem.FFColors
 import com.focusflight.core.designsystem.FFIcons
 import com.focusflight.core.designsystem.FFType
@@ -427,18 +428,22 @@ private fun SettingsPage(onBack: () -> Unit, onMembership: () -> Unit = {}) {
             GroupDivider(); GroupRow(tx("Distance unit"), icon = FFIcons.Route, value = s.unit.label, onClick = { set { it.copy(unit = if (it.unit == DistanceUnit.Km) DistanceUnit.Mi else DistanceUnit.Km) } })
             GroupDivider(); GroupRow(tx("Sounds"), icon = FFIcons.Sparkle, trailing = { FFSwitch(s.sounds, { v -> set { it.copy(sounds = v) }; if (v) { com.focusflight.core.designsystem.FFAudio.enabled = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Chime) } }) })
             GroupDivider(); VolumeRow(s.volume) { v -> com.focusflight.core.designsystem.FFAudio.volume = v; com.focusflight.core.designsystem.FFAudio.applyVolume(); set { it.copy(volume = v) } }
-            GroupDivider(); GroupRow(tx("Cabin ambience in flight"), icon = FFIcons.Plane, trailing = { FFSwitch(s.ambience, { v -> set { it.copy(ambience = v) } }) })
+            GroupDivider(); GroupRow(tx("White noise in flight"), icon = FFIcons.Plane, value = s.whiteNoise.label, onClick = {
+                val all = com.focusflight.core.data.WhiteNoise.entries
+                set { it.copy(whiteNoise = all[(it.whiteNoise.ordinal + 1) % all.size]) }
+            })
             GroupDivider(); GroupRow(tx("Weather on Focus"), icon = FFIcons.Weather, trailing = { FFSwitch(s.homeWeather, { v -> set { it.copy(homeWeather = v) } }) })
         }
+        Spacer(Modifier.height(16.du))
+        Text(tx("GRAPHICS"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
+        Spacer(Modifier.height(8.du))
+        DeviceCheckGroup(s.quality) { q -> set { it.copy(quality = q) } }
         Spacer(Modifier.height(16.du))
         Text(tx("FLIGHT"), style = FFType.label(9.dsp, FontWeight.SemiBold), color = SectionLabel)
         Spacer(Modifier.height(8.du))
         GlassGroup {
             GroupRow(tx("Takeoff city"), icon = FFIcons.Takeoff, value = prefs.takeoffCity.label, onClick = {
                 scope.launch { graph.prefs.update { it.copy(takeoffCity = TakeoffCity.entries[(it.takeoffCity.ordinal + 1) % TakeoffCity.entries.size]) } }
-            })
-            GroupDivider(); GroupRow(tx("Window view"), icon = FFIcons.Window, value = prefs.portholeView.label, onClick = {
-                scope.launch { graph.prefs.update { it.copy(portholeView = PortholeView.entries[(it.portholeView.ordinal + 1) % PortholeView.entries.size]) } }
             })
             GroupDivider(); GroupRow(tx("In-flight map"), icon = FFIcons.MapLayers, value = tx(prefs.flightMapLook), onClick = {
                 val looks = listOf("Graphite", "Satellite", "Streets", "Silver", "Relief")
@@ -483,11 +488,38 @@ private fun SettingsPage(onBack: () -> Unit, onMembership: () -> Unit = {}) {
             GroupDivider(); GroupRow(tx("Version"), value = ver)
         }
         Spacer(Modifier.height(10.du))
-        Text("Airports © OurAirports (public domain) · Coastlines © Natural Earth · Airliner model CC0 (tevy.dev) · Map tiles © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors · Weather by Open-Meteo.com · Satellite imagery © EOX IT Services GmbH, Sentinel-2 cloudless (contains modified Copernicus Sentinel data) · Earth textures NASA Visible Earth / Black Marble (public domain) · Fonts: Inter, Space Grotesk, Sora, Manrope, JetBrains Mono, Noto Sans SC — SIL Open Font License 1.1",
+        Text("Airports © OurAirports (public domain) · Coastlines © Natural Earth · Airliner model CC0 (tevy.dev) · Map tiles © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors · Weather by Open-Meteo.com · Satellite imagery © EOX IT Services GmbH, Sentinel-2 cloudless (contains modified Copernicus Sentinel data) · Earth textures NASA Visible Earth / Black Marble (public domain) · Fonts: Inter, Space Grotesk, Sora, Manrope, JetBrains Mono, Noto Sans SC, Limelight — SIL Open Font License 1.1 · 阿里妈妈刀隶体 © 淘宝（中国）软件有限公司 (free commercial & embedded use)",
             style = FFType.label(9.dsp), color = FFColors.Steel400)
     }
 }
 
+
+/** CI capture: the Settings page (device check, white noise, font). */
+@Composable
+fun SettingsPreview(onBack: () -> Unit) = SettingsPage(onBack)
+
+/** Round 4: device check result (tier, GPU, RAM, CPU, Android, AGSL, frame test) + per-effect status + manual tier. */
+@Composable
+private fun DeviceCheckGroup(quality: com.focusflight.core.data.QualityChoice, onQuality: (com.focusflight.core.data.QualityChoice) -> Unit) {
+    val perf = com.focusflight.core.designsystem.FFPerf
+    val r = perf.report
+    fun tierName(t: com.focusflight.core.designsystem.Tier) = when (t) { com.focusflight.core.designsystem.Tier.High -> tx("High"); com.focusflight.core.designsystem.Tier.Medium -> tx("Medium"); com.focusflight.core.designsystem.Tier.Low -> tx("Low") }
+    GlassGroup {
+        GroupRow(tx("Graphics quality"), icon = FFIcons.Sparkle, value = quality.label + if (quality == com.focusflight.core.data.QualityChoice.Auto) " · " + tierName(r.tier) else "", onClick = {
+            val all = com.focusflight.core.data.QualityChoice.entries
+            onQuality(all[(quality.ordinal + 1) % all.size])
+        }, modifier = Modifier.tapProbe("settings-quality"))
+        GroupDivider(); GroupRow(tx("Device check"), value = tx("This device") + ": " + tierName(r.tier) + " · " + tx("score") + " ${r.score}", modifier = Modifier.tapProbe("settings-device-check"))
+        GroupDivider(); GroupRow("GPU", value = r.gpu.ifBlank { tx("Checking…") }.take(30))
+        GroupDivider(); GroupRow(tx("Memory"), value = if (r.ramMb > 0) "%.1f GB".format(r.ramMb / 1024f) + if (r.lowRam) " · low-RAM" else "" else "—")
+        GroupDivider(); GroupRow("CPU", value = "${r.cores} × " + if (r.maxGhz > 0f) "%.2f GHz".format(r.maxGhz) else "—")
+        GroupDivider(); GroupRow("Android", value = "API ${r.sdk} · AGSL " + if (r.agsl) tx("supported") else tx("not supported"))
+        GroupDivider(); GroupRow(tx("Frame test"), value = if (r.fps > 0f) "%.0f fps · %.0f%% jank".format(r.fps, r.jankPct) else tx("Checking…"))
+        perf.effects().forEach { (name, st) ->
+            GroupDivider(); GroupRow(tx(name), value = when (st) { "full" -> tx("Supported"); "simplified" -> tx("Simplified"); "static" -> tx("Static"); "off" -> tx("Off"); else -> st })
+        }
+    }
+}
 
 /** Sound-effect volume slider (0…100 %), drag or tap anywhere on the track. */
 @Composable

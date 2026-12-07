@@ -216,52 +216,83 @@ uniform float day;
 uniform float gold;
 uniform float heading;
 
+// Round 4 sea of clouds: two lit height-field decks (relief normals, sun self-shadowing, forward-scattering
+// silver lining), domain-warped so the tops slowly boil and drift; sky with a sun / sunset band; aerial haze.
 float h21(float2 p) { p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(float2 p) {
     float2 i = floor(p); float2 f = fract(p);
     float2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(h21(i), h21(i + float2(1.0, 0.0)), u.x), mix(h21(i + float2(0.0, 1.0)), h21(i + float2(1.0, 1.0)), u.x), u.y);
 }
-float fbm(float2 p) {
-    float v = 0.0; float a = 0.5;
-    for (int k = 0; k < 6; k++) { v += a * vnoise(p); p = p * 2.03 + float2(17.1, 9.2); a *= 0.5; }
-    return v;
+float fbm4(float2 p) { float v = 0.0; float a = 0.5; for (int k = 0; k < 4; k++) { v += a * vnoise(p); p = p * 2.07 + float2(17.1, 9.2); a *= 0.5; } return v; }
+float fbm5(float2 p) { float v = 0.0; float a = 0.5; for (int k = 0; k < 5; k++) { v += a * vnoise(p); p = p * 2.03 + float2(11.7, 3.9); a *= 0.5; } return v; }
+float tops(float2 p, float t) {
+    float2 w = float2(fbm4(p * 0.55 + float2(t * 0.012, 0.0)), fbm4(p * 0.55 + float2(5.2, 1.3) - t * 0.009));
+    float h = fbm5(p * 1.1 + w * 1.15 + float2(0.0, t * 0.018));
+    return smoothstep(0.30, 0.74, h);
 }
 half4 main(float2 fc) {
     float2 uv = fc / res;
-    float horizon = 0.34;
-    // sky: deep blue zenith -> pale haze at the horizon; warmer at golden hour, dark at night
-    float3 zen = mix(float3(0.03, 0.04, 0.07), float3(0.24, 0.40, 0.66), day);
-    float3 hz = mix(float3(0.10, 0.11, 0.15), float3(0.80, 0.85, 0.92), day);
-    hz = mix(hz, float3(1.0, 0.72, 0.48), gold * 0.6);
-    float sy = clamp(uv.y / horizon, 0.0, 1.0);
-    float3 sky = mix(zen, hz, pow(sy, 1.6));
+    float horizon = 0.36;
+    // sun: low and warm at golden hour, higher and white by day, a pale moon at night
+    float elev = mix(0.03, 0.26, clamp(day - gold * 0.7, 0.0, 1.0));
+    float2 sunUv = float2(0.70, horizon - elev);
+    float3 zen = mix(float3(0.015, 0.02, 0.05), float3(0.16, 0.33, 0.62), day);
+    float3 hz = mix(float3(0.06, 0.07, 0.11), float3(0.76, 0.84, 0.94), day);
+    float3 dusk = float3(1.0, 0.56, 0.32);
+    hz = mix(hz, dusk, gold * 0.75);
+    zen = mix(zen, float3(0.22, 0.20, 0.42), gold * 0.45);
+    float sd = distance(uv * float2(res.x / res.y, 1.0), sunUv * float2(res.x / res.y, 1.0));
+    float3 sunCol = mix(float3(1.0, 0.97, 0.9), float3(1.0, 0.66, 0.36), gold);
     if (uv.y < horizon) {
-        // high cirrus streaks
-        float ci = fbm(float2(uv.x * 3.0 + time * 0.004, uv.y * 14.0));
-        sky = mix(sky, hz * 1.05, smoothstep(0.55, 0.85, ci) * 0.25 * sy);
+        float sy = clamp(uv.y / horizon, 0.0, 1.0);
+        float3 sky = mix(zen, hz, pow(sy, 2.2));
+        // sunset band hugging the horizon
+        sky += dusk * gold * 0.35 * exp(-pow((horizon - uv.y) * 9.0, 2.0));
+        // high cirrus, lit from the sun side
+        float ci = fbm4(float2(uv.x * 2.4 + time * 0.003, uv.y * 11.0 - time * 0.001));
+        float cir = smoothstep(0.55, 0.88, ci) * sy * 0.55;
+        sky = mix(sky, mix(hz, sunCol, 0.35 + 0.4 * gold) * 1.05, cir * (0.35 + 0.65 * day + gold * 0.3));
+        // sun disc + glow (moon at night)
+        float glowK = exp(-sd * 7.0) * 0.55 + exp(-sd * 26.0) * 0.6;
+        sky += sunCol * glowK * (0.25 + 0.75 * max(day, gold));
+        sky += sunCol * 1.4 * smoothstep(0.028, 0.02, sd) * max(day, 0.35);
         return half4(half3(sky), 1.0);
     }
-    // sea of cloud: a perspective plane below the aircraft
-    float dy = uv.y - horizon + 0.002;
-    float depth = 0.16 / dy;
-    float2 p = float2((uv.x - 0.5) * depth * 1.8, depth) ;
+    // perspective plane below the aircraft
+    float dy = uv.y - horizon;
+    float depth = 0.2 / (dy + 0.004);
+    float2 p = float2((uv.x - 0.5) * depth * 1.9, depth) * 2.2;
     float c = cos(heading); float s = sin(heading);
-    p = float2(p.x * c - p.y * s, p.x * s + p.y * c) + float2(0.0, time * 0.035);
-    float d = fbm(p * 1.3);
-    float d2 = fbm(p * 1.3 + float2(0.06, -0.09));     // towards the sun: self-shadowing
-    float cover = smoothstep(0.32, 0.62, d);
-    float lit = clamp(0.55 + (d - d2) * 4.0, 0.15, 1.25);
-    float3 white = mix(float3(0.55, 0.58, 0.66), float3(1.0, 0.99, 0.97), day);
-    white = mix(white, float3(1.0, 0.80, 0.62), gold * 0.55);
-    float3 shade = mix(float3(0.07, 0.08, 0.11), float3(0.52, 0.58, 0.68), day);
-    float3 cloud = mix(shade, white, lit);
-    // valleys between the tops show a darker deck below
-    float3 deck = mix(float3(0.03, 0.035, 0.05), float3(0.36, 0.42, 0.52), day);
-    float3 col = mix(deck, cloud, cover);
-    // aerial perspective
-    float fogK = smoothstep(1.2, 9.0, depth);
-    col = mix(col, hz, fogK * 0.85);
+    p = float2(p.x * c - p.y * s, p.x * s + p.y * c) + float2(0.0, time * 0.045);
+    float t = time;
+    // upper deck (towering tops) and a lower, slower deck seen through the gaps
+    float h = tops(p, t);
+    float e = 0.05;
+    float hx = tops(p + float2(e, 0.0), t);
+    float hz2 = tops(p + float2(0.0, e), t);
+    float3 n = normalize(float3((h - hx) * 2.6, 1.0, (h - hz2) * 2.6));
+    float3 L = normalize(float3(0.45, 0.28 + elev * 2.2, 1.0));
+    float hs = tops(p + L.xz * 0.28, t);
+    float shadow = clamp(1.0 - (hs - h) * 2.4, 0.32, 1.0);
+    float diff = clamp(dot(n, L) * 0.75 + 0.25, 0.0, 1.0);
+    float3 lit = mix(float3(0.42, 0.45, 0.55), float3(1.0, 0.99, 0.97), day);
+    lit = mix(lit, float3(1.0, 0.78, 0.56), gold * 0.7);
+    float3 shade = mix(float3(0.05, 0.06, 0.10), float3(0.48, 0.55, 0.68), day);
+    shade = mix(shade, float3(0.42, 0.33, 0.50), gold * 0.55);
+    float3 cloud = mix(shade, lit, diff * shadow);
+    // silver lining: thin edges glow when looking towards the sun
+    float toward = exp(-abs(uv.x - sunUv.x) * 3.0) * (1.0 - smoothstep(0.0, 0.45, dy));
+    cloud += sunCol * pow(1.0 - h, 3.0) * h * 3.0 * toward * (0.35 + 0.65 * max(day, gold));
+    // ambient occlusion in the folds
+    cloud *= 0.78 + 0.22 * smoothstep(0.0, 0.6, h);
+    float low = smoothstep(0.30, 0.75, fbm4(p * 0.45 + float2(3.0, 7.0) + float2(0.0, t * 0.008)));
+    float3 deck = mix(shade * 0.7, mix(shade, lit, 0.45) * 0.9, low);
+    float3 col = mix(deck, cloud, smoothstep(0.02, 0.35, h));
+    // aerial perspective: distant tops melt into the horizon haze
+    float fogK = smoothstep(1.5, 12.0, depth);
+    col = mix(col, hz * (1.0 + gold * 0.2), fogK * 0.88);
+    col += sunCol * exp(-sd * 5.0) * 0.18 * max(day, gold);
     return half4(half3(col), 1.0);
 }
 """
@@ -277,7 +308,7 @@ half4 main(float2 fc) {
 internal fun BoxScope.Porthole(view: PortholeView, scene: String, course: Double, now: Long, weather: Weather?, alpha: Float, onCenter: (Offset) -> Unit = {}, onToggle: () -> Unit) {
     val shape = RoundedCornerShape(60.du)
     Box(
-        Modifier.padding(top = topInset(232.du), start = 14.du).size(112.du, 156.du)
+        Modifier.padding(top = topInset(326.du), start = 12.du).size(104.du, 146.du)
             .onGloballyPositioned { c -> val b = c.boundsInRoot(); onCenter(b.center) }
             .graphicsLayer { this.alpha = alpha; shadowElevation = 24f; this.shape = shape; clip = false }
             .background(Brush.linearGradient(listOf(Color(0xFFEDEDF0), Color(0xFF8C8C91), Color(0xFFD6D6DA))), shape)
@@ -287,10 +318,7 @@ internal fun BoxScope.Porthole(view: PortholeView, scene: String, course: Double
             .clickable(remember { MutableInteractionSource() }, null) { onToggle() },
     ) {
         val day = if (weather != null) (if (weather.isDay) daylight(now).coerceAtLeast(0.6f) else daylight(now).coerceAtMost(0.25f)) else daylight(now)
-        when (view) {
-            PortholeView.City -> CityWindow(scene, course, now, day)
-            else -> CloudWindow(now, day, golden(now), course, rainbow = view == PortholeView.Rainbow)
-        }
+        view.hashCode(); scene.hashCode(); CloudWindow(now, day, golden(now), course)
         // window glass: inner shadow, curved reflection, faint scratches
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.Transparent, Color.White.copy(alpha = 0.05f)), Offset.Zero, Offset(size.width, size.height)))
@@ -304,51 +332,44 @@ internal fun BoxScope.Porthole(view: PortholeView, scene: String, course: Double
 }
 
 @Composable
-internal fun CloudWindow(now: Long, day: Float, gold: Float, course: Double, rainbow: Boolean) {
-    val shader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(CLOUD_SKSL) }.getOrNull() else null }
+internal fun CloudWindow(now: Long, day: Float, gold: Float, course: Double) {
+    val perf = com.focusflight.core.designsystem.FFPerf
+    val useShader = Build.VERSION.SDK_INT >= 33 && perf.windowShader
+    val shader = remember(useShader) { if (useShader) runCatching { RuntimeShader(CLOUD_SKSL) }.getOrNull() else null }
     val sprite = rememberAsset("img/clouds.png")
     val tsec = (now % 3_600_000L) / 1000f
-    Canvas(Modifier.fillMaxSize()) {
-        if (shader != null && Build.VERSION.SDK_INT >= 33) {
-            shader.setFloatUniform("res", size.width, size.height)
-            shader.setFloatUniform("time", tsec)
-            shader.setFloatUniform("day", day)
-            shader.setFloatUniform("gold", gold)
-            shader.setFloatUniform("heading", Math.toRadians(course).toFloat() * 0.15f)
-            drawRect(ShaderBrush(shader))
-        } else {
-            drawRect(Brush.verticalGradient(0f to Color(0xFF3C5F92).copy(alpha = 1f), 0.34f to Color(0xFFCAD3DE), 1f to Color(0xFFE9EAEC)))
-            val i = sprite
-            if (i != null) for (layer in 0..2) {
-                val speed = 0.018f + layer * 0.02f
-                val y = size.height * (0.45f + layer * 0.17f)
-                val sw = size.width * (1.6f + layer * 0.6f); val sh = sw * 0.45f
-                val off = ((tsec * speed) % 1f) * sw
-                for (k in -1..1) drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset((-off + k * sw).toInt(), (y - sh / 2).toInt()), IntSize(sw.toInt(), sh.toInt()),
-                    alpha = 0.9f - layer * 0.15f, filterQuality = FilterQuality.Medium)
+    val half = shader != null && perf.tier != com.focusflight.core.designsystem.Tier.High
+    if (shader != null && Build.VERSION.SDK_INT >= 33) {
+        // Medium tier renders the clouds at half resolution and lets the GPU upscale (a quarter of the pixels)
+        Box(Modifier.fillMaxSize()) {
+            Canvas(if (half) Modifier.fillMaxSize(0.5f).graphicsLayer { scaleX = 2f; scaleY = 2f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) } else Modifier.fillMaxSize()) {
+                shader.setFloatUniform("res", size.width, size.height)
+                shader.setFloatUniform("time", tsec)
+                shader.setFloatUniform("day", day)
+                shader.setFloatUniform("gold", gold)
+                shader.setFloatUniform("heading", Math.toRadians(course).toFloat() * 0.15f)
+                drawRect(ShaderBrush(shader))
             }
-            if (day < 0.9f) drawRect(Color(0xFF06080D).copy(alpha = 0.75f * (1f - day)))
+            Canvas(Modifier.fillMaxSize()) { drawSkyExtras(tsec, day, 0f) }
         }
-        if (rainbow) drawRainbow(tsec, day)
+        return
+    }
+    // low tier / Android < 13: layered photo clouds drifting at three parallax speeds
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.verticalGradient(0f to Color(0xFF3C5F92), 0.30f to Color(0xFF9FB6D2), 0.36f to Color(0xFFE6D8C8).copy(alpha = 1f), 1f to Color(0xFFE9EAEC)))
+        if (gold > 0.05f) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.30f to Color(0xFFFF9A55).copy(alpha = 0.35f * gold), 0.5f to Color.Transparent))
+        val i = sprite
+        if (i != null) for (layer in 0..2) {
+            val speed = 0.012f + layer * 0.016f
+            val y = size.height * (0.46f + layer * 0.17f)
+            val sw = size.width * (1.6f + layer * 0.6f); val sh = sw * 0.45f
+            val off = ((tsec * speed) % 1f) * sw
+            for (k in -1..1) drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset((-off + k * sw).toInt(), (y - sh / 2).toInt()), IntSize(sw.toInt(), sh.toInt()),
+                alpha = 0.92f - layer * 0.12f, filterQuality = FilterQuality.Medium)
+        }
+        if (day < 0.9f) drawRect(Color(0xFF06080D).copy(alpha = 0.72f * (1f - day)))
         drawSkyExtras(tsec, day, gold)
     }
-}
-
-/** Rainbow arc in the cloud spray: seven soft spectral bands, faded at the ends, breathing slowly. */
-private fun DrawScope.drawRainbow(tsec: Float, day: Float) {
-    val k = (0.55f + 0.2f * sin(tsec * 0.4f)) * (0.35f + 0.65f * day)
-    val c = Offset(size.width * 0.62f, size.height * 0.92f)
-    val r0 = size.width * 0.82f
-    val bands = listOf(Color(0xFFFF3B30), Color(0xFFFF9500), Color(0xFFFFE14D), Color(0xFF4CD964), Color(0xFF34AADC), Color(0xFF5856D6), Color(0xFFAF52DE))
-    val bw = size.width * 0.028f
-    for ((i, col) in bands.withIndex()) {
-        val r = r0 - i * bw
-        for (g in 0..2) { // feathered stroke
-            drawArc(col.copy(alpha = 0.07f * k * (3 - g)), 196f, 104f, false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(bw * (1f + g * 0.9f)))
-        }
-    }
-    // supernumerary glow inside the bow
-    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.12f * k), Color.Transparent), c, r0 * 0.8f), r0 * 0.8f, c)
 }
 
 @Composable

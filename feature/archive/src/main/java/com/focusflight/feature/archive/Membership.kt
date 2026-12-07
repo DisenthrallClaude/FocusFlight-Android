@@ -169,33 +169,52 @@ private val WaxLight = Color(0xFFA23A32)
  * the member card out, then hands over to the membership page.
  */
 @Composable
-fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit) {
+fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit, freeze: Float? = null) {
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val seal = remember { Animatable(0f) }      // 0 intact → 1 cracked away
     val flap = remember { Animatable(0f) }      // 0 closed → 1 open
     val card = remember { Animatable(0f) }      // card rising out
+    val lift = remember { Animatable(0f) }      // round 4: the letter pops up off the page first
     val tilt by rememberTilt()
     val breathe by rememberInfiniteTransition(label = "env").animateFloat(0f, 1f, infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Reverse), label = "b")
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { seal.snapTo(0f); flap.snapTo(0f); card.snapTo(0f) }
+    // freeze (screenshots): 1 = popped up, 2 = flap open, 3 = card drawn out
+    LaunchedEffect(freeze) {
+        val f = freeze ?: 0f
+        lift.snapTo(if (f >= 1f) 1f else 0f); seal.snapTo(if (f >= 2f) 1f else 0f)
+        flap.snapTo(if (f >= 2f) 1f else 0f); card.snapTo(if (f >= 3f) 1f else 0f)
+    }
     BoxWithConstraints(
         modifier.graphicsLayer {
             rotationX = -tilt.y * 4f; rotationY = tilt.x * 5f; cameraDistance = 14f * density
+            // pop: scale up, rise and cast a deeper shadow before it opens
+            val l = lift.value
+            scaleX = 1f + 0.06f * l; scaleY = scaleX
+            translationY = -14f * density * l
+            shadowElevation = (4f + 26f * l) * density
+            shape = RoundedCornerShape(12.dp); clip = false
         }.pressable(scaleDown = 0.98f) {
-            if (busy) return@pressable
+            if (busy || freeze != null) return@pressable
             busy = true
             scope.launch {
+                // 1) pop up (bouncy spring)
+                haptics.tick(); FFAudio.play(Sfx.TapSoft)
+                val up = launch { lift.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 420f)) }
+                delay(240)
+                // 2) break the seal, the flap swings open on a spring
                 haptics.pop(); FFAudio.play(Sfx.Stamp, 0.6f, 1.25f)
-                seal.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+                seal.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
                 FFAudio.play(Sfx.LetterOpen)
-                flap.animateTo(1f, spring(0.7f, 160f))
+                flap.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 170f))
+                // 3) the card slides out of the envelope with a little overshoot
                 FFAudio.play(Sfx.CardFlip)
-                card.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-                delay(120)
+                card.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 140f))
+                up.join()
+                delay(160)
                 onOpen()
                 delay(600)
-                seal.snapTo(0f); flap.snapTo(0f); card.snapTo(0f); busy = false
+                seal.snapTo(0f); flap.snapTo(0f); card.snapTo(0f); lift.snapTo(0f); busy = false
             }
         },
     ) {

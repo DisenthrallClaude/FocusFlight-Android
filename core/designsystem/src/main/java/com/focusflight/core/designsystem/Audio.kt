@@ -74,6 +74,7 @@ object FFAudio {
     private var files: Set<String> = emptySet()
     private var app: Context? = null
     private val loops = HashMap<Loop, MediaPlayer>()
+    private val loopGain = HashMap<Loop, Float>()
     private val lastPlay = ConcurrentHashMap<Sfx, Long>()
 
     /** Indexes assets/sfx and preloads every one-shot into a SoundPool. Safe to call more than once. */
@@ -157,9 +158,9 @@ object FFAudio {
             ctx.assets.openFd("sfx/$f").use { fd -> mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }
             mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             mp.isLooping = true
-            val v = (volume * l.gain).coerceIn(0f, 1f)
-            mp.setVolume(v, v)
+            val v = (volume * l.gain * (loopGain[l] ?: 1f)).coerceIn(0f, 1f)
             mp.setVolume(0f, 0f)
+            android.util.Log.i("FFAudio", "loop start $f")
             mp.setOnPreparedListener { p ->
                 p.start()
                 val h = android.os.Handler(android.os.Looper.getMainLooper())
@@ -184,5 +185,8 @@ object FFAudio {
     fun stopAllLoops() { Loop.entries.forEach { stopLoop(it) } }
 
     /** Re-applies the volume to running loops. */
-    fun applyVolume() { loops.forEach { (l, mp) -> val v = (volume * l.gain).coerceIn(0f, 1f); runCatching { mp.setVolume(v, v) } } }
+    fun applyVolume() { loops.forEach { (l, mp) -> val v = (volume * l.gain * (loopGain[l] ?: 1f)).coerceIn(0f, 1f); runCatching { mp.setVolume(v, v) } } }
+
+    /** Ducks / restores one bed (e.g. 30 % while the flight is paused). */
+    fun setLoopGain(l: Loop, k: Float) { loopGain[l] = k.coerceIn(0f, 1f); applyVolume() }
 }

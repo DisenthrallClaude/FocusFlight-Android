@@ -109,7 +109,13 @@ private const val DESIGN_H = 874f
 private fun <T> landSpring(reduce: Boolean) = if (reduce) spring<T>(dampingRatio = 1f, stiffness = 160f) else spring<T>(dampingRatio = 0.668f, stiffness = 114f)
 
 /** One aviation sticker of the plume. */
-private class Sticker(val kind: Int, val size: Float) {
+private class Sticker(val kind: Int, val size: Float, var img: StickerImage? = null) {
+    // physics (round 4: per image, see StickerBank)
+    val mass: Float get() = img?.mass ?: 1f
+    val dragK: Float get() = img?.drag ?: 0.07f
+    val springK: Float get() = img?.spring ?: 2.0f
+    val bounce: Float get() = img?.bounce ?: 0.4f
+    val spinK: Float get() = img?.spin ?: 1.5f
     var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
     var rot = 0f; var spin = 0f; var scale = 0f; var alpha = 0f
     var hx = 0f; var hy = 0f
@@ -117,6 +123,20 @@ private class Sticker(val kind: Int, val size: Float) {
     // vortex
     var vortex = false; var vt = 0f; var vDelay = 0f; var vDur = 0f; var r0 = 0f; var th0 = 0f; var wind = 0f
 }
+
+/** The sticker set of one gate: rebuilt once the image bank is decoded. */
+private class StickerField { var st: List<Sticker> = buildStickers(StickerBank.loaded() ?: emptyList()) }
+
+/** Placeholder (no images in assets/stickers): the 6 vector stickers, each twice at different sizes. */
+private val PLACEHOLDER_SIZES = floatArrayOf(98f, 86f, 78f, 92f, 72f, 64f, 58f, 66f, 54f, 60f, 50f, 46f)
+
+/** One slot per image, biggest first (108 → 60 du); which image lands in which slot is shuffled per plume. */
+private fun buildStickers(bank: List<StickerImage>): List<Sticker> =
+    if (bank.isEmpty()) PLACEHOLDER_SIZES.mapIndexed { i, sz -> Sticker(i % 6, sz) }
+    else {
+        val n = bank.size
+        bank.mapIndexed { i, im -> Sticker(-1, (108f - 48f * (if (n > 1) i / (n - 1f) else 0f)) * (if (n > 16) (16f / n).coerceAtLeast(0.6f) else 1f), im) }
+    }
 
 private class Mote(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float, val max: Float)
 
@@ -142,7 +162,12 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
     var leaving by remember { mutableStateOf(false) }
     var frame by remember { mutableLongStateOf(0L) }
     val copyIn = remember { Animatable(if (landed) 1f else 0f) }
-    val stickers = remember { SLOT_SIZES.mapIndexed { i, s -> Sticker(i % 6, s) } }
+    val field = remember { StickerField() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        val bank = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { StickerBank.load(ctx) }
+        if (bank.isNotEmpty() && field.st.none { it.img != null }) field.st = buildStickers(bank)
+    }
     val motes = remember { ArrayList<Mote>() }
     var feed by remember { mutableFloatStateOf(0f) }
     var vortexAt by remember { mutableLongStateOf(0L) }
@@ -181,7 +206,7 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
                 feed *= Math.pow(0.08, dt.toDouble()).toFloat()
                 // screenshot of the vortex: hold the frame ~0.28 s into the swallow
                 if (freeze != null) return@withFrameNanos   // screenshots: the sticker field is pre-simulated below
-                stepStickers(stickers, motes, dt, landed && !leaving, W, H, CY1, R1, sx, onEnter = { feed += it })
+                stepStickers(field.st, motes, dt, landed && !leaving, W, H, CY1, R1, sx, onEnter = { feed += it })
             }
         }
         // landed / un-landed are decided from position
@@ -192,12 +217,12 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
                 if (!landed && pv > 0.97f && !touching) {
                     landed = true; leaving = false
                     haptics.pop(); FFAudio.play(Sfx.Chime, 0.7f)
-                    launchPlume(stickers, W, CY1, sx)
+                    launchPlume(field.st, W, CY1, sx)
                     scope.launch { copyIn.animateTo(1f, tween(520, easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f))) }
                 }
                 if (landed && pv < 0.78f) {
                     landed = false; leaving = true
-                    startVortex(stickers, W, H)
+                    startVortex(field.st, W, H)
                     FFAudio.play(Sfx.Swipe)
                     scope.launch { copyIn.animateTo(0f, tween(240)) }
                 }
@@ -210,14 +235,14 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
         LaunchedEffect(freeze) {
             val step = 1f / 60f
             if (freeze != null && freeze >= 0.97f) {
-                launchPlume(stickers, W, CY1, sx)
-                repeat(150) { stepStickers(stickers, motes, step, true, W, H, CY1, R1, sx, onEnter = { }) }
+                launchPlume(field.st, W, CY1, sx)
+                repeat(150) { stepStickers(field.st, motes, step, true, W, H, CY1, R1, sx, onEnter = { }) }
             }
             if (freeze != null && freeze < 0f) {
-                p.snapTo(1f); landed = true; launchPlume(stickers, W, CY1, sx)
-                repeat(150) { stepStickers(stickers, motes, step, true, W, H, CY1, R1, sx, onEnter = { }) }
-                p.snapTo(0.55f); landed = false; leaving = true; startVortex(stickers, W, H)
-                repeat(17) { stepStickers(stickers, motes, step, false, W, H, CY1, R1, sx, onEnter = { feed += it }) }
+                p.snapTo(1f); landed = true; launchPlume(field.st, W, CY1, sx)
+                repeat(150) { stepStickers(field.st, motes, step, true, W, H, CY1, R1, sx, onEnter = { }) }
+                p.snapTo(0.55f); landed = false; leaving = true; startVortex(field.st, W, H)
+                repeat(17) { stepStickers(field.st, motes, step, false, W, H, CY1, R1, sx, onEnter = { feed += it }) }
                 vortexAt = frame
             }
         }
@@ -239,9 +264,21 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
         val causticFade = ss(100f * sx, 190f * sx, r)
 
         // ---- the sky + moon ----
-        Canvas(Modifier.fillMaxSize()) {
+        // round 4 tiers: High = full-res AGSL, Medium = AGSL at half resolution (¼ of the pixels), Low = no shader
+        val perf = com.focusflight.core.designsystem.FFPerf
+        val useShader = shader != null && Build.VERSION.SDK_INT >= 33 && perf.moonShader
+        val half = useShader && perf.moonHalfRes
+        if (half) Canvas(Modifier.fillMaxSize(0.5f).graphicsLayer { scaleX = 2f; scaleY = 2f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }) {
             frame.hashCode()
             if (shader != null && Build.VERSION.SDK_INT >= 33) {
+                MoonProgram.bind(shader, size, Offset(cx * 0.5f, cy * 0.5f), r * 0.5f, pv.coerceIn(0f, 1f), time, glow, caustic * causticFade, causticTilt, sx * 0.5f, feed)
+                drawRect(ShaderBrush(shader))
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            frame.hashCode()
+            if (half) Unit
+            else if (useShader && shader != null && Build.VERSION.SDK_INT >= 33) {
                 MoonProgram.bind(shader, size, Offset(cx, cy), r, pv.coerceIn(0f, 1f), time, glow, caustic * causticFade, causticTilt, sx, feed)
                 drawRect(ShaderBrush(shader))
             } else drawMoonFallback(Offset(cx, cy), r, glow, time)
@@ -249,7 +286,7 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
             val gA = 1f - ss(1.2f * R1, 1.7f * R1, r)
             if (gA > 0.01f) drawPlaneGlyph(Offset(cx, cy), R1 * 0.42f, gA)
             // stickers + motes
-            drawStickers(stickers, motes, art, sx)
+            drawStickers(field.st, motes, art, sx)
         }
 
         // ---- gesture: 1:1 carry, rubber band, velocity-fed spring ----
@@ -308,7 +345,7 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
         val wordBlur = 13f * ss(0.05f, 0.60f, pv)
         if (wordA > 0.01f) {
             Column(Modifier.fillMaxWidth().padding(top = 118.du).graphicsLayer { alpha = wordA }.blur(wordBlur.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("FOCUS FLIGHT", style = FFType.label(11.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.42.em), color = FFColors.BrassLight.copy(alpha = 0.9f))
+                Text("Focus Flight", style = FFType.brand(34.dsp), color = FFColors.BrassLight)
                 Spacer(Modifier.height(10.du))
                 Text(tx("Every focus is a flight"), style = FFType.display(30.dsp), color = Color.White, textAlign = TextAlign.Center)
             }
@@ -385,6 +422,9 @@ private fun ss(a: Float, b: Float, x: Float): Float { val t = ((x - a) / (b - a)
 
 private fun launchPlume(st: List<Sticker>, w: Float, cy1: Float, sx: Float) {
     val rnd = Random(System.nanoTime())
+    // every image exactly once, in a fresh random slot each time the plume launches
+    val imgs = st.mapNotNull { it.img }.shuffled(rnd)
+    if (imgs.size == st.size) st.forEachIndexed { i, s -> s.img = imgs[i] }
     val homes = stickerHomes(st, w, cy1, sx, rnd)
     st.forEachIndexed { i, s ->
         val t = i / st.size.toFloat()
@@ -396,7 +436,7 @@ private fun launchPlume(st: List<Sticker>, w: Float, cy1: Float, sx: Float) {
         val sp = rnd.rf(90f, 290f) * sx
         s.vx = (cos(ang) * sp).toFloat(); s.vy = (sin(ang) * sp).toFloat()
         s.hx = homes[i].x; s.hy = homes[i].y
-        s.rot = rnd.rf(-0.6f, 0.6f); s.spin = rnd.rf(-1.5f, 1.5f); s.alpha = 0f
+        s.rot = rnd.rf(-0.31f, 0.31f); s.spin = rnd.rf(-s.spinK, s.spinK); s.alpha = 0f
         s.vt = -(0.35f + t * 40 * 0.03f) // emission delay: 350 ms + 30 ms per sticker
     }
 }
@@ -474,12 +514,17 @@ private fun stepStickers(st: List<Sticker>, motes: ArrayList<Mote>, dt: Float, o
         s.scale = (s.scale + 3.6f * dt).coerceAtMost(1f)
         // buoyancy, wander, spring home, drag
         val t = (System.nanoTime() % 100_000_000_000L) / 1e9f
-        s.vy -= 16f * sx * dt
-        s.vx += sin(t * 1.3f + s.size) * 11f * sx * dt; s.vy += cos(t * 0.9f + s.size * 0.7f) * 7f * sx * dt
-        s.vx += (s.hx - s.x) * 2.0f * dt; s.vy += (s.hy - s.y) * 2.0f * dt
-        val drag = Math.pow(0.07, dt.toDouble()).toFloat()
+        // per-sticker physics: light pieces float and wander more, heavy ones settle faster
+        val m = s.mass.coerceIn(0.3f, 3f)
+        s.vy -= 16f * sx * dt / m
+        s.vx += sin(t * 1.3f + s.size) * 11f * sx * dt / m; s.vy += cos(t * 0.9f + s.size * 0.7f) * 7f * sx * dt / m
+        s.vx += (s.hx - s.x) * s.springK / m * dt; s.vy += (s.hy - s.y) * s.springK / m * dt
+        val drag = Math.pow(s.dragK.toDouble().coerceIn(0.01, 0.5), dt.toDouble()).toFloat()
         s.vx *= drag; s.vy *= drag
         s.x += s.vx * dt; s.y += s.vy * dt
+        // soft walls: bounce off the screen edges with the sticker's own restitution
+        val half = s.size * sx * 0.45f
+        if (s.x < half) { s.x = half; s.vx = abs(s.vx) * s.bounce } else if (s.x > w - half) { s.x = w - half; s.vx = -abs(s.vx) * s.bounce }
         s.spin *= Math.pow(0.25, dt.toDouble()).toFloat(); s.rot += (s.spin + 0.09f * sin(t * 0.7f + s.size)) * dt
     }
     // neighbour repulsion (cheap O(n²) over 40)
@@ -514,9 +559,26 @@ private fun DrawScope.drawStickers(st: List<Sticker>, motes: List<Mote>, art: St
         val smear = if (s.vortex && sp > 450f * sx) min(1.9f, 1f + (sp - 450f * sx) / (900f * sx)) else 1f
         val heading = atan2(s.vy, s.vx)
         translate(s.x, s.y) {
-            if (smear > 1f) rotate(Math.toDegrees(heading.toDouble()).toFloat(), Offset.Zero) { scale(smear, 1f / sqrt(smear).coerceAtLeast(0.58f), Offset.Zero) { rotate(-Math.toDegrees(heading.toDouble()).toFloat(), Offset.Zero) { art.draw(this, s.kind, px, s.rot, if (s.vortex) 1f else s.alpha) } } }
-            else art.draw(this, s.kind, px, s.rot, s.alpha)
+            val im = s.img
+            if (smear > 1f) rotate(Math.toDegrees(heading.toDouble()).toFloat(), Offset.Zero) { scale(smear, 1f / sqrt(smear).coerceAtLeast(0.58f), Offset.Zero) { rotate(-Math.toDegrees(heading.toDouble()).toFloat(), Offset.Zero) { if (im != null) drawStickerImage(im, px, s.rot, 1f) else art.draw(this, s.kind, px, s.rot, if (s.vortex) 1f else s.alpha) } } }
+            else if (im != null) drawStickerImage(im, px, s.rot, s.alpha) else art.draw(this, s.kind, px, s.rot, s.alpha)
         }
+    }
+}
+
+/** A bitmap sticker: longest side = [size] px, centred, with a soft drop shadow. */
+private fun DrawScope.drawStickerImage(im: StickerImage, size: Float, rot: Float, alpha: Float) {
+    val b = im.bitmap
+    val k = size / maxOf(b.width, b.height)
+    val w = (b.width * k).toInt().coerceAtLeast(1); val h = (b.height * k).toInt().coerceAtLeast(1)
+    val a = alpha.coerceIn(0f, 1f)
+    rotate(Math.toDegrees(rot.toDouble()).toFloat(), Offset.Zero) {
+        drawImage(b, androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(b.width, b.height),
+            androidx.compose.ui.unit.IntOffset(-w / 2 + (2f * density).toInt(), -h / 2 + (4f * density).toInt()), androidx.compose.ui.unit.IntSize(w, h),
+            alpha = 0.32f * a, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.Black))
+        drawImage(b, androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(b.width, b.height),
+            androidx.compose.ui.unit.IntOffset(-w / 2, -h / 2), androidx.compose.ui.unit.IntSize(w, h), alpha = a,
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
     }
 }
 
@@ -648,6 +710,15 @@ private fun DrawScope.drawMoonFallback(c: Offset, r: Float, glow: Float, time: F
     }
     drawCircle(Brush.radialGradient(listOf(Color(0x55BFD4FF), Color.Transparent), c, r * 1.35f), r * 1.35f, c)
     drawCircle(Brush.radialGradient(listOf(Color(0xFFE6E4DC), Color(0xFF9C9A93), Color(0xFF2A2A2E)), c + Offset(-r * 0.35f, -r * 0.4f), r * 1.4f), r, c)
+    // low tier: a still, hand-placed set of maria / craters and a soft terminator (no shader, no per-pixel work)
+    val cr = Random(11)
+    repeat(14) {
+        val ang = cr.nextFloat() * 6.283f; val d = kotlin.math.sqrt(cr.nextFloat()) * r * 0.78f
+        val cc = c + Offset(cos(ang) * d, sin(ang) * d); val rr = r * (0.04f + cr.nextFloat() * (if (it < 4) 0.22f else 0.08f))
+        drawCircle(Color(0xFF6E6C66).copy(alpha = if (it < 4) 0.22f else 0.32f), rr, cc)
+        if (it >= 4) drawCircle(Color.White.copy(alpha = 0.18f), rr, cc + Offset(-rr * 0.18f, -rr * 0.18f), style = Stroke(rr * 0.18f))
+    }
+    drawCircle(Brush.radialGradient(listOf(Color.Transparent, Color.Transparent, Color(0xAA05060C)), c + Offset(-r * 0.3f, -r * 0.35f), r * 1.5f), r, c)
     drawCircle(Color.White.copy(alpha = 0.5f), r, c, style = Stroke(1.5f))
 }
 

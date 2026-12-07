@@ -225,7 +225,7 @@ internal fun BoxScope.TakeoffChrome(b: Booking, alpha: Float, destTag: Offset?, 
     val ds = LocalDesignScale.current
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
         Box(Modifier.fillMaxWidth().height(150.du).background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
-        Text("FocusFlight", style = FFType.display(16.5.dsp).copy(fontWeight = FontWeight.SemiBold), color = Color.White,
+        Text("Focus Flight", style = FFType.brand(17.dsp), color = Color.White,
             modifier = Modifier.padding(top = topInset(22.du), start = 20.du))
         GlassIconButton(FFIcons.Locate, onLocate, Modifier.align(Alignment.TopEnd).padding(top = topInset(17.du), end = 20.du), size = 31.du, iconSize = 15.du, contentDescription = "Jump to the aircraft")
         destTag?.let { p ->
@@ -322,40 +322,107 @@ internal fun MapSquareButton(icon: ImageVector, onClick: () -> Unit, modifier: M
     ) { Icon(icon, description, tint = if (selected) Color(0xFF121214) else Color.White, modifier = Modifier.size(iconSize)) }
 }
 
+/** Round 4: a map control with its name under it — every P11 control says what it does. */
+@Composable
+internal fun LabeledMapButton(icon: ImageVector, label: String, onClick: () -> Unit, selected: Boolean = false, probe: String? = null, iconRotation: Float = 0f) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(44.du)
+                .then(if (probe != null) Modifier.tapProbe(probe) else Modifier)
+                .graphicsLayer { shadowElevation = 10f; shape = RoundedCornerShape(10.dp); clip = true }
+                .background(if (selected) Brush.verticalGradient(listOf(Color(0xFFF4F4F6), Color(0xFFDCDCE0))) else Brush.verticalGradient(listOf(Color(0xF2303033), Color(0xF2252527))), RoundedCornerShape(10.du))
+                .border(0.8.dp, if (selected) FFColors.Brass.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.du))
+                .pressable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, label, tint = if (selected) Color(0xFF121214) else Color.White, modifier = Modifier.size(19.du).graphicsLayer { rotationZ = iconRotation }) }
+        Spacer(Modifier.height(3.du))
+        Text(label, style = FFType.label(8.5.dsp, FontWeight.SemiBold), color = if (selected) FFColors.BrassLight else Color.White.copy(alpha = 0.78f), maxLines = 1)
+    }
+}
+
+/** Swatch colours for the map-style strip (approximate look of each style). */
+private fun lookSwatch(l: com.focusflight.feature.flight.map.MapLook): List<Color> = when (l.name) {
+    "Graphite" -> listOf(Color(0xFF2B2B2E), Color(0xFF5A5A60))
+    "Satellite" -> listOf(Color(0xFF1F3B2C), Color(0xFF3E5C7A))
+    "Streets" -> listOf(Color(0xFF2E3440), Color(0xFFE8A33D))
+    "Silver" -> listOf(Color(0xFFD9D9DC), Color(0xFF9A9AA0))
+    else -> listOf(Color(0xFF3B3326), Color(0xFF8C7A5A))
+}
+
 @Composable
 internal fun BoxScope.InFlightChrome(
     f: ActiveFlight, now: Long, alpha: Float, mode: ViewMode, dnd: Boolean, porthole: Boolean, weather: Weather?, freezeProgress: Float?,
-    onPause: () -> Unit, onDnd: () -> Unit, onWindow: () -> Unit, onRoute: () -> Unit, onCompass: () -> Unit,
-    onMapStyle: () -> Unit, onFullscreen: () -> Unit, onWeather: () -> Unit,
+    onPause: () -> Unit, onDnd: () -> Unit, onWindow: () -> Unit, onMode: (ViewMode) -> Unit,
+    look: com.focusflight.feature.flight.map.MapLook, stylesOpen: Boolean, onStyles: () -> Unit, onPickLook: (com.focusflight.feature.flight.map.MapLook) -> Unit,
+    onFullscreen: () -> Unit, onWeather: () -> Unit,
 ) {
     val ds = LocalDesignScale.current
     val slide = (1f - alpha)
-    // left column
+    // left column: flight controls + aircraft / window switch
     Column(
-        Modifier.padding(top = topInset(60.du), start = 16.du).graphicsLayer { this.alpha = alpha; translationX = -slide * 40f * density * ds },
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.padding(top = topInset(60.du), start = 14.du).graphicsLayer { this.alpha = alpha; translationX = -slide * 40f * density * ds },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.du),
     ) {
-        MapSquareButton(if (f.paused) FFIcons.Play else FFIcons.Pause, onPause, description = if (f.paused) "Resume" else "Pause")
-        Spacer(Modifier.height(9.du))
-        Box(
-            Modifier.size(46.du)
-                .background(if (dnd) Brush.radialGradient(listOf(Color(0xFF8A7E72), Color(0xFF5E554C))) else Brush.verticalGradient(listOf(Color(0xF2303033), Color(0xF2252527))), CircleShape)
-                .border(0.8.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                .pressable(onClick = onDnd),
-            contentAlignment = Alignment.Center,
-        ) { Icon(FFIcons.Plane, if (dnd) "Airplane mode on" else "Airplane mode off", tint = Color.White, modifier = Modifier.size(20.du).graphicsLayer { rotationZ = 90f }) }
-        Spacer(Modifier.height(9.du))
-        MapSquareButton(FFIcons.Window, onWindow, selected = porthole, description = tx("Window view"))
+        LabeledMapButton(if (f.paused) FFIcons.Play else FFIcons.Pause, if (f.paused) tx("Resume") else tx("Pause"), onPause, probe = if (f.paused) "Resume" else "Pause")
+        LabeledMapButton(FFIcons.Plane, tx("Airplane mode"), onDnd, selected = dnd, probe = "p11-dnd", iconRotation = 90f)
+        // aircraft ⇄ window: one segmented control, both states named
+        Column(
+            Modifier.width(52.du).glass(corner = 12.du, tint = Color(0xFF1F1F22), alpha = 0.9f).padding(3.du).tapProbe("p11-view-switch"),
+            verticalArrangement = Arrangement.spacedBy(3.du),
+        ) {
+            listOf(false to tx("Aircraft"), true to tx("Window")).forEach { (win, label) ->
+                val sel = porthole == win
+                Box(
+                    Modifier.fillMaxWidth().height(40.du).clip(RoundedCornerShape(9.du))
+                        .background(if (sel) Brush.verticalGradient(listOf(Color(0xFFF4F4F6), Color(0xFFDCDCE0))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
+                        .pressable { if (!sel) onWindow() }.tapProbe(if (win) "p11-window" else "p11-aircraft"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(if (win) FFIcons.Window else FFIcons.Plane, null, tint = if (sel) Color(0xFF121214) else Color.White, modifier = Modifier.size(15.du))
+                        Text(label, style = FFType.label(7.5.dsp, FontWeight.SemiBold), color = if (sel) Color(0xFF121214) else Color.White.copy(alpha = 0.8f), maxLines = 1)
+                    }
+                }
+            }
+        }
     }
-    // right column
+    // right column: the three view modes are one tap each, then map style and full screen
     Column(
-        Modifier.align(Alignment.TopEnd).padding(top = topInset(60.du), end = 15.du).graphicsLayer { this.alpha = alpha; translationX = slide * 40f * density * ds },
-        verticalArrangement = Arrangement.spacedBy(9.du),
+        Modifier.align(Alignment.TopEnd).padding(top = topInset(60.du), end = 14.du).graphicsLayer { this.alpha = alpha; translationX = slide * 40f * density * ds },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.du),
     ) {
-        MapSquareButton(FFIcons.Route, onRoute, selected = mode == ViewMode.Overview, description = "Route overview")
-        MapSquareButton(FFIcons.North, onCompass, selected = mode == ViewMode.Follow, description = "Follow / north up")
-        MapSquareButton(FFIcons.MapLayers, onMapStyle, description = "Map style")
-        MapSquareButton(FFIcons.Fullscreen, onFullscreen, description = "Full screen")
+        LabeledMapButton(FFIcons.Plane, tx("Follow"), { onMode(ViewMode.Follow) }, selected = mode == ViewMode.Follow || mode == ViewMode.Free, probe = "p11-follow")
+        LabeledMapButton(FFIcons.North, tx("North"), { onMode(ViewMode.North) }, selected = mode == ViewMode.North, probe = "p11-north")
+        LabeledMapButton(FFIcons.Route, tx("Route"), { onMode(if (mode == ViewMode.Overview) ViewMode.Follow else ViewMode.Overview) }, selected = mode == ViewMode.Overview, probe = "p11-route")
+        LabeledMapButton(FFIcons.MapLayers, tx("Map style"), onStyles, selected = stylesOpen, probe = "p11-map-style")
+        LabeledMapButton(FFIcons.Fullscreen, tx("Full screen"), onFullscreen, probe = "p11-fullscreen")
+    }
+    // map-style strip: every look visible at once, one tap to switch (round 3 cycled blindly through five)
+    androidx.compose.animation.AnimatedVisibility(
+        visible = stylesOpen && alpha > 0.5f,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset(112.du)),
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.du).glass(corner = 16.du, tint = Color(0xFF1C1C1F), alpha = 0.94f, elevation = 18.dp).padding(8.du),
+            horizontalArrangement = Arrangement.spacedBy(6.du),
+        ) {
+            com.focusflight.feature.flight.map.MapLook.entries.forEach { l ->
+                val sel = l == look
+                Column(
+                    Modifier.width(58.du).clip(RoundedCornerShape(10.du))
+                        .background(if (sel) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                        .border(1.dp, if (sel) FFColors.Brass else Color.Transparent, RoundedCornerShape(10.du))
+                        .pressable { onPickLook(l) }.tapProbe("p11-look-${l.name}").padding(vertical = 6.du),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.size(38.du, 28.du).clip(RoundedCornerShape(6.du)).background(Brush.linearGradient(lookSwatch(l))))
+                    Spacer(Modifier.height(4.du))
+                    Text(l.label, style = FFType.label(8.dsp, FontWeight.SemiBold), color = if (sel) FFColors.BrassLight else Color.White, maxLines = 1)
+                }
+            }
+        }
     }
     // weather pill
     weather?.let { w ->

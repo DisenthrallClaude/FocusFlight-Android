@@ -189,16 +189,6 @@ fun QuotaSheet(m: com.focusflight.core.network.MemberState, onDismiss: () -> Uni
                 .glass(corner = 26.du, tint = Color(0xFF15171C), alpha = 0.98f, elevation = 30.dp).padding(22.du),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // a small night-sky medallion with a crescent: "the gate is closed for tonight"
-            androidx.compose.foundation.Canvas(Modifier.size(64.du)) {
-                drawCircle(Brush.radialGradient(listOf(Color(0xFF1C2B48), Color(0xFF0A0F1C)), center, size.minDimension / 2), size.minDimension / 2)
-                drawCircle(FFColors.Brass.copy(alpha = 0.7f), size.minDimension / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f * density))
-                val r = size.minDimension * 0.24f
-                drawCircle(Color(0xFFEDE6D2), r, center)
-                drawCircle(Color(0xFF14203A), r * 0.92f, center + androidx.compose.ui.geometry.Offset(r * 0.42f, -r * 0.22f))
-                for ((x, y) in listOf(0.22f to 0.3f, 0.78f to 0.7f, 0.7f to 0.24f, 0.3f to 0.76f)) drawCircle(Color.White.copy(alpha = 0.7f), 1.1f * density, androidx.compose.ui.geometry.Offset(size.width * x, size.height * y))
-            }
-            Spacer(Modifier.height(14.du))
             Text(tx("TODAY'S FLIGHT IS COMPLETE"), style = FFType.label(10.dsp, FontWeight.SemiBold).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.16f, androidx.compose.ui.unit.TextUnitType.Em)), color = FFColors.Brass)
             Spacer(Modifier.height(8.du))
             Text(tx("Come back tomorrow"), style = FFType.display(24.dsp), color = Color.White, modifier = Modifier.tapProbe("quota-sheet"))

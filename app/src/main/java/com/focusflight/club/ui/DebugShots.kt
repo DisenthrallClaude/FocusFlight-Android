@@ -72,6 +72,10 @@ fun DebugShot(spec: String, onExit: () -> Unit) {
         "seat" -> com.focusflight.feature.flight.CabinScreen(booking.copy(cabin = runCatching { com.focusflight.core.data.Cabin.valueOf(parts.getOrElse(1) { "Economy" }) }.getOrDefault(com.focusflight.core.data.Cabin.Economy),
             seat = parts.getOrElse(2) { "19D" }), onBack = onExit, onBoard = {})
         "member" -> com.focusflight.feature.archive.MembershipPage(onBack = onExit)
+        "letter" -> Box(Modifier.fillMaxSize().background(Color(0xFF0E0E10)).padding(top = 160.dp, start = 16.dp, end = 16.dp)) {
+            com.focusflight.feature.archive.MembershipLetter(com.focusflight.core.network.MemberState(), Modifier.fillMaxWidth().height(230.dp), onOpen = {}, freeze = parts.getOrNull(1)?.toFloatOrNull() ?: 0f)
+        }
+        "settings" -> com.focusflight.feature.archive.SettingsPreview(onBack = onExit)
         "glass" -> GlassShowcase()
         "quota" -> Box(Modifier.fillMaxSize().background(Color.Black)) { QuotaSheet(com.focusflight.core.network.MemberState(used = 1), onDismiss = onExit, onMembership = {}) }
         "archive" -> com.focusflight.feature.archive.ArchiveScreen()

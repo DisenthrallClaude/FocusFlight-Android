@@ -71,7 +71,8 @@ enum class DistanceUnit(private val en: String) { Km("Kilometers"), Mi("Miles");
     val label: String get() = tx(en) }
 
 /** What the P11 cabin window shows when it opens. */
-enum class PortholeView(private val en: String) { Clouds("Sea of clouds"), Rainbow("Clouds & rainbow"), City("City below");
+/** Round 4: only the sea of clouds is kept (rainbow and the procedural city were removed; old values migrate to Clouds). */
+enum class PortholeView(private val en: String) { Clouds("Sea of clouds");
     val label: String get() = tx(en) }
 
 /** Which stylised city the P10 takeoff shot climbs out of. */
@@ -87,10 +88,18 @@ enum class TakeoffCity(private val en: String, val key: String?) {
 
 /** Typeface set (Settings → Font). All bundled faces are SIL OFL. */
 enum class FontChoice(private val en: String, val sample: String) {
-    Aviator("Aviator", "Space Grotesk · Inter"), Modern("Modern", "Sora · Manrope"), Classic("Classic", "Inter"),
+    Lishu("Lishu", "阿里妈妈刀隶体 · Inter"), Aviator("Aviator", "Space Grotesk · Inter"), Modern("Modern", "Sora · Manrope"), Classic("Classic", "Inter"),
     SourceHan("Source Han", "思源黑体 Noto Sans SC"), System("System", "Device font");
     val label: String get() = tx(en)
 }
+
+/** In-flight white noise (Settings → White noise): looping beds from assets/sfx. */
+enum class WhiteNoise(private val en: String) { Off("Off"), Cabin("Cabin"), Rain("Rain"), Wind("Wind");
+    val label: String get() = tx(en) }
+
+/** Visual quality tier: Auto = the device check decides (Settings → Graphics quality). */
+enum class QualityChoice(private val en: String) { Auto("Auto"), High("High"), Medium("Medium"), Low("Low");
+    val label: String get() = tx(en) }
 
 /** Distance in the user's unit ("322 km" / "200 mi"). */
 fun formatDistance(km: Int, unit: DistanceUnit, spaced: Boolean = false): String {
@@ -112,7 +121,10 @@ data class Settings(
     val homeWeather: Boolean = true,
     /** Master volume for sound effects and ambience, 0…1. */
     val volume: Float = 0.8f,
-    val font: FontChoice = FontChoice.Aviator,
+    val font: FontChoice = FontChoice.Lishu,
+    /** Round 4: looping white noise while flying (default: cabin ambience). */
+    val whiteNoise: WhiteNoise = WhiteNoise.Cabin,
+    val quality: QualityChoice = QualityChoice.Auto,
     /** Check update.json on launch / daily. */
     val autoUpdate: Boolean = true,
 )

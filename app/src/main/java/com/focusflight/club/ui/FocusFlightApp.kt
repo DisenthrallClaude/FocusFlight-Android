@@ -142,6 +142,12 @@ fun FocusFlightApp(
         com.focusflight.core.designsystem.FFAudio.volume = prefs.settings.volume
         com.focusflight.core.designsystem.FFAudio.applyVolume()
         com.focusflight.core.designsystem.FFFonts.choice = prefs.settings.font
+        com.focusflight.core.designsystem.FFPerf.override = when (prefs.settings.quality) {
+            com.focusflight.core.data.QualityChoice.Auto -> null
+            com.focusflight.core.data.QualityChoice.High -> com.focusflight.core.designsystem.Tier.High
+            com.focusflight.core.data.QualityChoice.Medium -> com.focusflight.core.designsystem.Tier.Medium
+            com.focusflight.core.data.QualityChoice.Low -> com.focusflight.core.designsystem.Tier.Low
+        }
     }
     // in-app updates: on launch, then the Updater itself limits re-checks to once a day
     LaunchedEffect(prefs.settings.autoUpdate) { if (prefs.settings.autoUpdate && !demo && globePreview == null) com.focusflight.core.network.Updater.check(ctx) }

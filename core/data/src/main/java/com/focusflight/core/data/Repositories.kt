@@ -91,7 +91,9 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
         val city = stringPreferencesKey("takeoff_city")
         val lastScene = stringPreferencesKey("last_scene")
         val volume = androidx.datastore.preferences.core.floatPreferencesKey("volume")
-        val font = stringPreferencesKey("font")
+        val font = stringPreferencesKey("font_v4") // round 4: new key so upgraders get the Lishu default once
+        val whiteNoise = stringPreferencesKey("white_noise")
+        val quality = stringPreferencesKey("quality")
         val autoUpdate = booleanPreferencesKey("auto_update")
     }
 
@@ -112,7 +114,9 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
                 ambience = p[K.ambience] ?: false,
                 homeWeather = p[K.homeWeather] ?: true,
                 volume = p[K.volume] ?: 0.8f,
-                font = p[K.font]?.let { runCatching { FontChoice.valueOf(it) }.getOrNull() } ?: FontChoice.Aviator,
+                font = p[K.font]?.let { runCatching { FontChoice.valueOf(it) }.getOrNull() } ?: FontChoice.Lishu,
+                whiteNoise = p[K.whiteNoise]?.let { runCatching { WhiteNoise.valueOf(it) }.getOrNull() } ?: WhiteNoise.Cabin,
+                quality = p[K.quality]?.let { runCatching { QualityChoice.valueOf(it) }.getOrNull() } ?: QualityChoice.Auto,
                 autoUpdate = p[K.autoUpdate] ?: true,
             ),
             flightMapLook = p[K.flightLook] ?: "Graphite",
@@ -138,6 +142,8 @@ class DataStorePrefsRepository(private val store: DataStore<DsPrefs>) : PrefsRep
             p[K.homeWeather] = n.settings.homeWeather
             p[K.volume] = n.settings.volume
             p[K.font] = n.settings.font.name
+            p[K.whiteNoise] = n.settings.whiteNoise.name
+            p[K.quality] = n.settings.quality.name
             p[K.autoUpdate] = n.settings.autoUpdate
             p[K.flightLook] = n.flightMapLook
             p[K.porthole] = n.portholeView.name

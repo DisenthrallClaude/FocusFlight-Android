@@ -98,6 +98,14 @@ sleep 4; snap r12_p10
 sleep 9; snap r13_p11
 if wait_for "p11-time-remaining" 12 >/dev/null || [ -n "$(ui_xy 'Time Remaining')" ]; then echo "REAL-FLOW: RESULT PASS reached P11" | tee -a shots/real/log.txt; else echo "REAL-FLOW: RESULT FAIL no P11" | tee -a shots/real/log.txt; fi
 sleep 2; snap r14_p11b
+# round 4: P11 controls are one tap each — north-up, map-style strip, pick a style, back to follow, window
+adb logcat -d -s FFPerf:I FFAudio:I > shots/real/perf_audio.txt 2>&1
+if tap_text "p11-north" 8; then sleep 4; snap r14d_p11_north; fi
+if tap_text "p11-map-style" 8; then sleep 3; snap r14e_p11_styles; fi
+if tap_text "p11-look-Satellite" 8; then sleep 6; snap r14f_p11_satellite; fi
+if tap_text "p11-follow" 8; then sleep 4; snap r14g_p11_follow; fi
+if tap_text "p11-window" 8; then sleep 3; snap r14h_p11_window_switch; fi
+if tap_text "p11-aircraft" 8; then sleep 2; fi
 # daily limit: one flight today → back home and try again → quota sheet
 # end today's flight early (Pause → End Flight → confirm), then try a second flight the same day
 tap_text "Pause" 8; sleep 2; snap r14a_paused
@@ -160,12 +168,23 @@ shot "fall:0.25" "extra/fall_25" 5
 shot "fall:0.6" "extra/fall_60" 5
 shot "p6" "extra/p6_pass" 5
 shot "window:Clouds" "extra/window_clouds" 9
-shot "window:Rainbow" "extra/window_rainbow" 9
-shot "window:City:delta" "extra/window_city" 9
 shot "moon:0" "extra/moon_gate" 6
 shot "moon:0.5" "extra/moon_mid" 6
 shot "moon:1" "extra/moon_open" 8
 shot "moon:vortex" "extra/moon_vortex" 6
+# round 4: tiers (forced) — low tier gate is the static moon, medium is half-res AGSL
+shot_t() { adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity --es shot "$1" --es tier "$3" >/dev/null; sleep ${4:-7}; dismiss_anr; adb exec-out screencap -p > "shots/$2.png"; }
+shot_t "moon:0" "extra/moon_low" Low 6
+shot_t "moon:1" "extra/moon_open_low" Low 8
+shot_t "moon:0" "extra/moon_medium" Medium 6
+shot_t "window:Clouds" "extra/window_clouds_high" High 10
+shot "letter:0" "extra/letter_0" 4
+shot "letter:1" "extra/letter_1" 4
+shot "letter:2" "extra/letter_2" 4
+shot "letter:3" "extra/letter_3" 4
+shot "settings" "extra/settings" 6
+adb shell input swipe 540 1900 540 700 600; sleep 1.5; adb exec-out screencap -p > shots/extra/settings_2.png
+adb shell input swipe 540 1900 540 700 600; sleep 1.5; adb exec-out screencap -p > shots/extra/settings_3.png
 shot "glass" "extra/glass" 5
 shot "seat:Economy:19D" "extra/seat_economy" 5
 shot "seat:Premium:15D" "extra/seat_premium" 5

@@ -19,7 +19,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1000 + ciRun
-        versionName = "1.3.$ciRun"
+        versionName = "1.4.$ciRun"
         // phones (64/32-bit ARM) + the x86_64 CI emulator; 32-bit x86 dropped to keep the APK lean
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

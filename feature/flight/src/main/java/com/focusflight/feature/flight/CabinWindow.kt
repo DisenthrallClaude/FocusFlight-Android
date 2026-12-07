@@ -123,10 +123,7 @@ internal fun CabinWindowFullscreen(
                     translationX = head.x * 2.5f; translationY = head.y * 2.5f
                 },
         ) {
-            when (view) {
-                PortholeView.City -> CityWindow(scene, course, now, day)
-                else -> CloudWindow(now, day, golden(now), course, rainbow = view == PortholeView.Rainbow)
-            }
+            view.hashCode(); scene.hashCode(); CloudWindow(now, day, golden(now), course)
         }
         val scratches = remember { List(9) { Random(it * 31 + 7).let { r0 -> floatArrayOf(r0.nextFloat(), r0.nextFloat(), r0.nextFloat() * 0.18f + 0.04f, r0.nextFloat() * 3.14f) } } }
         Canvas(Modifier.fillMaxSize()) {
@@ -243,17 +240,8 @@ internal fun CabinWindowFullscreen(
             GlassIconButton(FFIcons.Close, onClose, Modifier.align(Alignment.TopStart).padding(top = topInset(20.du), start = 18.du), contentDescription = "Leave window")
             Text(tx("Drag on the glass to pull the shade"), style = FFType.label(9.dsp), color = Color.White.copy(alpha = 0.6f),
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = topInset(32.du)))
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset(30.du)), horizontalArrangement = Arrangement.spacedBy(8.du)) {
-                PortholeView.entries.forEach { v ->
-                    val sel = v == view
-                    Box(
-                        Modifier.glass(corner = 18.du, tint = if (sel) Color(0xFFE9E9EC) else Color(0xFF1E1E21), alpha = if (sel) 0.95f else 0.78f, elevation = 8.dp)
-                            .pressable { onView(v) }.padding(horizontal = 11.du, vertical = 10.du),
-                    ) {
-                        Text(v.label.uppercase(), maxLines = 1, softWrap = false, style = FFType.label(8.dsp, FontWeight.Bold).copy(letterSpacing = 0.1.em), color = if (sel) Color(0xFF151517) else Color.White)
-                    }
-                }
-            }
+            // round 4: one view only (sea of clouds) — the view chips are gone
+            onView.hashCode()
         }
     }
 }

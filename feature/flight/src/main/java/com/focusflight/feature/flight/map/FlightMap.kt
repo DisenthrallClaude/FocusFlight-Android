@@ -55,7 +55,9 @@ import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
 /** Camera of a [FlightMap]. */
-data class Cam(val lat: Double, val lon: Double, val zoom: Double, val tilt: Double = 0.0, val bearing: Double = 0.0)
+data class Cam(val lat: Double, val lon: Double, val zoom: Double, val tilt: Double = 0.0, val bearing: Double = 0.0,
+    /** Top padding (px) that pushes the focal point down the screen: the target is drawn at (H + padTop) / 2. */
+    val padTop: Double = 0.0)
 
 /**
  * Imperative handle over the MapLibre map, safe to call before the map is ready (no-ops).
@@ -88,6 +90,8 @@ class MapController {
     }
     fun animate(c: Cam, ms: Int) { map?.animateCamera(CameraUpdateFactory.newCameraPosition(c.toPosition()), ms) }
     fun ease(c: Cam, ms: Int) { map?.easeCamera(CameraUpdateFactory.newCameraPosition(c.toPosition()), ms) }
+    /** Linear ease over [ms] (round 4: throttled follow camera on medium / low tiers, no speed pulsing between updates). */
+    fun easeLinear(c: Cam, ms: Int) { val m = map; if (m != null) m.easeCamera(CameraUpdateFactory.newCameraPosition(c.toPosition()), ms, false) else move(c) }
     fun fit(points: List<Pair<Double, Double>>, paddingPx: Int, ms: Int = 1200) {
         val m = map ?: return
         if (points.size < 2) return
@@ -105,7 +109,7 @@ class MapController {
         runCatching { style?.getLayer(id)?.setProperties(PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE)) }
     }
 
-    fun camera(): Cam? = map?.cameraPosition?.let { Cam(it.target?.latitude ?: 0.0, it.target?.longitude ?: 0.0, it.zoom, it.tilt, it.bearing) } ?: previewCam
+    fun camera(): Cam? = map?.cameraPosition?.let { Cam(it.target?.latitude ?: 0.0, it.target?.longitude ?: 0.0, it.zoom, it.tilt, it.bearing, it.padding?.getOrNull(1) ?: 0.0) } ?: previewCam
 
     /** Screen position (px, relative to the map view) of a coordinate. */
     fun project(lat: Double, lon: Double): Offset? = map?.projection?.toScreenLocation(LatLng(lat, lon))?.let { Offset(it.x, it.y) } ?: previewProject(lat, lon)
@@ -168,7 +172,7 @@ class MapController {
     }
 }
 
-private fun Cam.toPosition() = CameraPosition.Builder().target(LatLng(lat, lon)).zoom(zoom).tilt(tilt).bearing(bearing).build()
+private fun Cam.toPosition() = CameraPosition.Builder().target(LatLng(lat, lon)).zoom(zoom).tilt(tilt).bearing(bearing).padding(0.0, padTop, 0.0, 0.0).build()
 
 @Composable
 fun rememberMapController() = remember { MapController() }

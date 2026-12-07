@@ -37,11 +37,16 @@ class MainActivity : ComponentActivity() {
         FlightSession.init(this)
         com.focusflight.core.data.I18n.init(this)
         com.focusflight.core.designsystem.FFAudio.init(this)
+        // round 4: device tier (GPU / RAM / CPU / AGSL probe + a short frame-rate test)
+        com.focusflight.core.designsystem.FFPerf.init(this)
+        com.focusflight.core.designsystem.FFFonts.init(this)
+        com.focusflight.core.designsystem.FFPerf.runFrameTest(this)
         com.focusflight.core.network.Membership.init(this)
         com.focusflight.feature.flight.map.TileJsonCache.warm(this)
         val graph = AppGraph.get(this)
         demo = intent?.getBooleanExtra("demo", false) == true
         shot = intent?.getStringExtra("shot")
+        intent?.getStringExtra("tier")?.let { t -> com.focusflight.core.designsystem.FFPerf.forced = runCatching { com.focusflight.core.designsystem.Tier.valueOf(t) }.getOrNull() }
         setContent {
             CompositionLocalProvider(LocalAppGraph provides graph) {
                 FocusFlightTheme {
@@ -58,6 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("demo", false)) { demo = true; epoch++ }
+        com.focusflight.core.designsystem.FFPerf.forced = intent.getStringExtra("tier")?.let { t -> runCatching { com.focusflight.core.designsystem.Tier.valueOf(t) }.getOrNull() }
         intent.getStringExtra("shot")?.let { shot = it; epoch++ }
     }
 }

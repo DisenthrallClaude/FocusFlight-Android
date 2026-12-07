@@ -91,7 +91,7 @@ fun Modifier.liquidGlassSurface(
     accent: Color? = null,
 ): Modifier = drawWithCache {
     val r = corner.toPx().coerceAtMost(size.minDimension / 2f)
-    val shader = if (Build.VERSION.SDK_INT >= 33) GlassShaders.surface() else null
+    val shader = if (Build.VERSION.SDK_INT >= 33 && FFPerf.glassShader) GlassShaders.surface() else null
     onDrawBehind {
         val p = press
         val at = p?.at?.takeIf { it != Offset.Unspecified } ?: Offset(size.width * 0.5f, size.height * 0.5f)
@@ -153,7 +153,7 @@ fun Modifier.liquidLens(st: LiquidPress, strength: Float = 1f): Modifier = this
         scaleX = 1f + 0.018f * s
         scaleY = 1f - 0.045f * s
         val d = st.depth.value * strength
-        renderEffect = if (Build.VERSION.SDK_INT >= 33 && d > 0.02f && size.minDimension > 1f) {
+        renderEffect = if (Build.VERSION.SDK_INT >= 33 && FFPerf.glassLens && d > 0.02f && size.minDimension > 1f) {
             val at = st.at.takeIf { it != Offset.Unspecified } ?: Offset(size.width / 2, size.height / 2)
             GlassShaders.lensEffect(size, at, d)
         } else null

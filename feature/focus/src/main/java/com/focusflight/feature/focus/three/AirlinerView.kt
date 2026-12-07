@@ -74,7 +74,7 @@ data class AirlinerPose(
 fun AirlinerView(pose: () -> AirlinerPose, modifier: Modifier = Modifier, shadowOffset: () -> Offset = { Offset(0.035f, 0.05f) }, shadowAlpha: () -> Float = { 1f }) {
     val ctx = LocalContext.current
     val inspection = LocalInspectionMode.current
-    var useFilament by remember { mutableStateOf<Boolean?>(if (inspection || FilamentSupport.disabledForTests) false else FilamentSupport.available) }
+    var useFilament by remember { mutableStateOf<Boolean?>(if (inspection || FilamentSupport.disabledForTests || com.focusflight.core.designsystem.FFPerf.tier == com.focusflight.core.designsystem.Tier.Low) false else FilamentSupport.available) }
     LaunchedEffect(Unit) { if (useFilament == null) useFilament = withContext(Dispatchers.IO) { FilamentSupport.check(ctx) } }
     val poseState by rememberUpdatedState(pose)
     val shadow = rememberAsset("img/airliner_shadow.png")
