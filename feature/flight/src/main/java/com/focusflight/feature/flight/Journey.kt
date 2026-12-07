@@ -251,13 +251,12 @@ fun FlightJourneyScreen(
     // ---- window ambience: wind through the clouds while the cabin window is open, rain when it rains outside ----
     val raining = weather?.code?.let { it in 51..67 || it in 80..82 || it in 95..99 } == true
     DisposableEffect(windowFull, portholeView, raining, prefs.settings.sounds, noiseLoop) {
-        val L = com.focusflight.core.designsystem.Loop
         val A = com.focusflight.core.designsystem.FFAudio
         val open = windowFull && prefs.settings.sounds
         // extra beds while the window is open, never touching the one the user chose as white noise
-        if (noiseLoop != L.Wind) { if (open) A.startLoop(L.Wind) else A.stopLoop(L.Wind) }
-        if (noiseLoop != L.Rain) { if (open && raining) A.startLoop(L.Rain) else A.stopLoop(L.Rain) }
-        onDispose { if (noiseLoop != L.Wind) A.stopLoop(L.Wind); if (noiseLoop != L.Rain) A.stopLoop(L.Rain) }
+        if (noiseLoop != com.focusflight.core.designsystem.Loop.Wind) { if (open) A.startLoop(com.focusflight.core.designsystem.Loop.Wind) else A.stopLoop(com.focusflight.core.designsystem.Loop.Wind) }
+        if (noiseLoop != com.focusflight.core.designsystem.Loop.Rain) { if (open && raining) A.startLoop(com.focusflight.core.designsystem.Loop.Rain) else A.stopLoop(com.focusflight.core.designsystem.Loop.Rain) }
+        onDispose { if (noiseLoop != com.focusflight.core.designsystem.Loop.Wind) A.stopLoop(com.focusflight.core.designsystem.Loop.Wind); if (noiseLoop != com.focusflight.core.designsystem.Loop.Rain) A.stopLoop(com.focusflight.core.designsystem.Loop.Rain) }
     }
     // a soft reminder five minutes before landing (only on flights longer than 15 min)
     val remindAt = remember(f.startedAt) { if (b.minutes > 15) (b.minutes - 5) / b.minutes.toFloat() else 2f }

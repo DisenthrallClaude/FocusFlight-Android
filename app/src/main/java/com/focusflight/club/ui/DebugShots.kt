@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -79,6 +83,7 @@ fun DebugShot(spec: String, onExit: () -> Unit) {
         "glass" -> GlassShowcase()
         "quota" -> Box(Modifier.fillMaxSize().background(Color.Black)) { QuotaSheet(com.focusflight.core.network.MemberState(used = 1), onDismiss = onExit, onMembership = {}) }
         "archive" -> com.focusflight.feature.archive.ArchiveScreen()
+        "log" -> FlightLogShot(parts.getOrElse(1) { "card" }, parts.getOrElse(2) { "zh" }, onExit)
         "globe" -> {
             val st = rememberGlobeStateCompat()
             Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -132,3 +137,37 @@ fun GlassShowcase() {
 
 @Composable
 private fun rememberGlobeStateCompat() = com.focusflight.feature.focus.globe.rememberGlobeState(31.2304, 121.4737)
+
+/**
+ * Round 4 · FLIGHT LOG layout checks (`--es shot log:<card|folder|fan|detail>:<zh|en>`): seeds three flights with
+ * long city / airport names, switches the language, then shows the cards, the folder, the open fan or a detail.
+ */
+@Composable
+private fun FlightLogShot(what: String, lang: String, onExit: () -> Unit) {
+    val graph = LocalAppGraph.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var ids by remember { mutableStateOf<List<Long>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        com.focusflight.core.data.I18n.set(ctx, if (lang == "en") com.focusflight.core.data.AppLanguage.En else com.focusflight.core.data.AppLanguage.Zh)
+        graph.flights.clearAll()
+        val now = System.currentTimeMillis()
+        ids = listOf("PKC" to "URC", "LLF" to "HCZ", "JHG" to "ZUH").mapIndexed { i, (a, b) ->
+            val A = graph.airports.search(a).firstOrNull() ?: graph.airports.nearest(53.0, 158.6)
+            val B = graph.airports.search(b).firstOrNull() ?: graph.airports.nearest(43.9, 87.5)
+            val km = com.focusflight.core.data.Geo.distanceKm(A.lat, A.lon, B.lat, B.lon).toInt()
+            graph.flights.record(com.focusflight.core.data.Flight(from = A, to = B, seat = listOf("12K", "3A", "27D")[i], cabin = listOf("Business", "First", "Economy")[i],
+                plannedMinutes = 90 + i * 45, focusedSeconds = (90 + i * 45) * 60, distanceKm = km, startedAt = now - i * 86_400_000L, endedAt = now - i * 86_400_000L + 5_400_000L,
+                status = if (i == 1) com.focusflight.core.data.FlightStatus.CANCELED else com.focusflight.core.data.FlightStatus.COMPLETED, scenario = listOf("阅读", "Deep work", "创作")[i]))
+        }
+    }
+    val flights by graph.flights.flights().collectAsState(initial = emptyList())
+    if (ids.isEmpty() || flights.isEmpty()) { Box(Modifier.fillMaxSize().background(Color.Black)); return }
+    when (what) {
+        "card" -> Column(Modifier.fillMaxSize().background(Color(0xFF111113)).padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            flights.forEach { com.focusflight.feature.archive.TicketCard(it) }
+        }
+        "folder" -> com.focusflight.feature.archive.ArchiveScreen()
+        "fan" -> Box(Modifier.fillMaxSize().background(Color(0xFF111113))) { com.focusflight.feature.archive.FlightLogFan(flights, open = true, onClose = onExit, onOpenFlight = {}) }
+        else -> com.focusflight.feature.archive.FlightDetailPage(ids.first(), onBack = onExit)
+    }
+}
