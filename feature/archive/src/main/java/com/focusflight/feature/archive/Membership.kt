@@ -258,9 +258,9 @@ private fun foilBrush(x0: Float, y0: Float, x1: Float, y1: Float) = Brush.linear
 
 private fun DrawScope.drawStar4(c: Offset, r: Float, brush: Brush, alpha: Float = 1f) {
     val p = Path().apply {
-        moveTo(c.x, c.y - r); quadraticBezierTo(c.x + r * 0.13f, c.y - r * 0.13f, c.x + r, c.y)
-        quadraticBezierTo(c.x + r * 0.13f, c.y + r * 0.13f, c.x, c.y + r); quadraticBezierTo(c.x - r * 0.13f, c.y + r * 0.13f, c.x - r, c.y)
-        quadraticBezierTo(c.x - r * 0.13f, c.y - r * 0.13f, c.x, c.y - r); close()
+        moveTo(c.x, c.y - r); quadraticTo(c.x + r * 0.13f, c.y - r * 0.13f, c.x + r, c.y)
+        quadraticTo(c.x + r * 0.13f, c.y + r * 0.13f, c.x, c.y + r); quadraticTo(c.x - r * 0.13f, c.y + r * 0.13f, c.x - r, c.y)
+        quadraticTo(c.x - r * 0.13f, c.y - r * 0.13f, c.x, c.y - r); close()
     }
     drawPath(p, brush, alpha = alpha)
 }

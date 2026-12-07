@@ -472,7 +472,7 @@ private fun SettingsPage(onBack: () -> Unit, onMembership: () -> Unit = {}) {
         val member by com.focusflight.core.network.Membership.state.collectAsState()
         var updMsg by remember { mutableStateOf<String?>(null) }
         GlassGroup {
-            GroupRow(tx("Member card"), icon = FFIcons.Sparkle, value = if (member.isMember) tx("Member") else tx("Free") + " · " + if (com.focusflight.core.network.FeatureFlags.DAILY_LIMIT) tx("1 flight a day") else tx("unlimited flights"), onClick = onMembership)
+            GroupRow(tx("Member card"), icon = FFIcons.Sparkle, value = if (member.isMember) tx("Member") else tx("Free") + " · " + (if (com.focusflight.core.network.FeatureFlags.DAILY_LIMIT) tx("1 flight a day") else tx("unlimited flights")), onClick = onMembership)
             GroupDivider(); GroupRow(tx("Check for updates automatically"), icon = FFIcons.Clock, trailing = { FFSwitch(s.autoUpdate, { v -> set { it.copy(autoUpdate = v) } }) })
             GroupDivider(); GroupRow(tx("Check for updates"), icon = FFIcons.Takeoff, value = updMsg, onClick = {
                 updMsg = tx("Checking…")
@@ -520,15 +520,15 @@ private fun DeviceCheckGroup(quality: com.focusflight.core.data.QualityChoice, o
     val r = perf.report
     fun tierName(t: com.focusflight.core.designsystem.Tier) = when (t) { com.focusflight.core.designsystem.Tier.High -> tx("High"); com.focusflight.core.designsystem.Tier.Medium -> tx("Medium"); com.focusflight.core.designsystem.Tier.Low -> tx("Low") }
     GlassGroup {
-        GroupRow(tx("Graphics quality"), icon = FFIcons.Sparkle, value = quality.label + if (quality == com.focusflight.core.data.QualityChoice.Auto) " · " + tierName(r.tier) else "", onClick = {
+        GroupRow(tx("Graphics quality"), icon = FFIcons.Sparkle, value = quality.label + (if (quality == com.focusflight.core.data.QualityChoice.Auto) " · " + tierName(r.tier) else ""), onClick = {
             val all = com.focusflight.core.data.QualityChoice.entries
             onQuality(all[(quality.ordinal + 1) % all.size])
         }, modifier = Modifier.tapProbe("settings-quality"))
         GroupDivider(); GroupRow(tx("Device check"), value = tx("This device") + ": " + tierName(r.tier) + " · " + tx("score") + " ${r.score}", modifier = Modifier.tapProbe("settings-device-check"))
         GroupDivider(); GroupRow("GPU", value = r.gpu.ifBlank { tx("Checking…") }.take(30))
-        GroupDivider(); GroupRow(tx("Memory"), value = if (r.ramMb > 0) "%.1f GB".format(r.ramMb / 1024f) + if (r.lowRam) " · low-RAM" else "" else "—")
-        GroupDivider(); GroupRow("CPU", value = "${r.cores} × " + if (r.maxGhz > 0f) "%.2f GHz".format(r.maxGhz) else "—")
-        GroupDivider(); GroupRow("Android", value = "API ${r.sdk} · AGSL " + if (r.agsl) tx("supported") else tx("not supported"))
+        GroupDivider(); GroupRow(tx("Memory"), value = if (r.ramMb > 0) ("%.1f GB".format(r.ramMb / 1024f) + (if (r.lowRam) " · low-RAM" else "")) else "—")
+        GroupDivider(); GroupRow("CPU", value = "${r.cores} × " + (if (r.maxGhz > 0f) "%.2f GHz".format(r.maxGhz) else "—"))
+        GroupDivider(); GroupRow("Android", value = "API ${r.sdk} · AGSL " + (if (r.agsl) tx("supported") else tx("not supported")))
         GroupDivider(); GroupRow(tx("Frame test"), value = if (r.fps > 0f) "%.0f fps · %.0f%% jank".format(r.fps, r.jankPct) else tx("Checking…"))
         perf.effects().forEach { (name, st) ->
             GroupDivider(); GroupRow(tx(name), value = when (st) { "full" -> tx("Supported"); "simplified" -> tx("Simplified"); "static" -> tx("Static"); "off" -> tx("Off"); else -> st })
