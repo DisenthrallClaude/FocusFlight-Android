@@ -80,6 +80,7 @@ fun DebugShot(spec: String, onExit: () -> Unit) {
             com.focusflight.feature.archive.MembershipLetter(com.focusflight.core.network.MemberState(), Modifier.fillMaxWidth().height(230.dp), onOpen = {}, freeze = parts.getOrNull(1)?.toFloatOrNull() ?: 0f)
         }
         "settings" -> com.focusflight.feature.archive.SettingsPreview(onBack = onExit)
+        "home" -> FocusFlightRoot(skipGate = true)
         "glass" -> GlassShowcase()
         "quota" -> Box(Modifier.fillMaxSize().background(Color.Black)) { QuotaSheet(com.focusflight.core.network.MemberState(used = 1), onDismiss = onExit, onMembership = {}) }
         "archive" -> com.focusflight.feature.archive.ArchiveScreen()

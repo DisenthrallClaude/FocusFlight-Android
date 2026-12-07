@@ -247,6 +247,8 @@ fun ShaderGlobe(
     modifier: Modifier = Modifier,
     onReady: () -> Unit = {},
     onFail: () -> Unit = {},
+    /** Round 4: width the camera is framed for (the canvas may be wider while the globe is zoomed out). */
+    camW: Float? = null,
 ) {
     if (Build.VERSION.SDK_INT < 33) { LaunchedEffect(Unit) { onFail() }; return }
     val ctx = LocalContext.current
@@ -285,7 +287,7 @@ fun ShaderGlobe(
         val lw = mulRows(m, lv)
         program.setFloatUniform("res", size.width, size.height)
         program.setFloatUniform("cy", size.height * GlobeMath.CENTER_Y)
-        program.setFloatUniform("camD", GlobeMath.cameraDistance(size.width, size.height).toFloat())
+        program.setFloatUniform("camD", GlobeMath.cameraDistance(camW ?: size.width, size.height).toFloat())
         program.setFloatUniform("tanHalf", tanHalf)
         program.setFloatUniform("r0", m[0][0], m[0][1], m[0][2])
         program.setFloatUniform("r1", m[1][0], m[1][1], m[1][2])

@@ -178,7 +178,7 @@ private fun RecentFlightCard(f: Flight?, modifier: Modifier, onClick: () -> Unit
             Text(f.seat, style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(16.du))
             Text(formatDistance(f.distanceKm, LocalDistanceUnit.current), style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White, maxLines = 1, softWrap = false,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)   // round 4: no weight here, or the spacer halves it ("5,10…")
             Spacer(Modifier.weight(1f).widthIn(min = 8.du))
             Text(com.focusflight.core.data.DayMath.fmt("yyyy/MM/dd", f.startedAt), style = FFType.label(14.dsp, FontWeight.Normal), color = Color(0xFFA9A9AD), maxLines = 1, softWrap = false)
         }

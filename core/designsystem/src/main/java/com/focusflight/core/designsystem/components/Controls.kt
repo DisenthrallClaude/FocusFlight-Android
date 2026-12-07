@@ -361,10 +361,12 @@ fun GroupRow(
         if (icon != null) Icon(icon, null, tint = if (destructive) Color(0xFFE5484D) else FFColors.Steel200, modifier = Modifier.size(17.du))
         // round 4: the title keeps its width (wraps to 2 lines at most); a long value ellipsizes instead of crushing it
         Text(title, style = FFType.label(12.5.dsp), color = if (destructive) Color(0xFFE5484D) else FFColors.White, maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = true).widthIn(min = 64.du))
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(min = 64.du, max = 190.du))
+        // the value takes the rest of the row, right-aligned (full text when it fits, ellipsis only when it really can't)
         if (value != null) Text(value, style = FFType.label(11.5.dsp), color = FFColors.Steel300, maxLines = 1, softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            modifier = Modifier.weight(1.2f, fill = false))
+            modifier = Modifier.weight(1f, fill = true))
+        else Spacer(Modifier.weight(1f))
         if (trailing != null) trailing()
         else if (onClick != null) Icon(FFIcons.ChevronRight, null, tint = FFColors.Steel400, modifier = Modifier.size(13.du))
     }

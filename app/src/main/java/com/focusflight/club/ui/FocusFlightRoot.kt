@@ -25,7 +25,7 @@ import com.focusflight.core.location.Place
  * and notification permission (Android 13+, for the in-flight ongoing notification).
  */
 @Composable
-fun FocusFlightRoot(demo: Boolean = false) {
+fun FocusFlightRoot(demo: Boolean = false, skipGate: Boolean = false) {
     val ctx = LocalContext.current
     val repo = remember { LocationRepository(ctx) }
     var place by remember { mutableStateOf(repo.initial()) }
@@ -62,7 +62,7 @@ fun FocusFlightRoot(demo: Boolean = false) {
         }
     }
     // round 3: the liquid-glass moon gate opens every cold start (skipped when a flight is already in the air)
-    var gate by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.focusflight.core.data.FlightSession.active.value == null) }
+    var gate by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(!skipGate && com.focusflight.core.data.FlightSession.active.value == null) }
     val gateK = androidx.compose.animation.core.animateFloatAsState(if (gate) 1f else 0f, androidx.compose.animation.core.tween(700), label = "gate")
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
         if (!gate || gateK.value < 1f) FocusFlightApp(place = place, demo = demo && !gate, onApplyIcon = { AppIconSwitcher.apply(ctx, it) })

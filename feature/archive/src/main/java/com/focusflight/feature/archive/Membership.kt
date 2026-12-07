@@ -1,5 +1,7 @@
 package com.focusflight.feature.archive
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -219,13 +221,17 @@ fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit,
         },
     ) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-        // the card behind the flap, rising
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 18.du).aspectRatio(1.586f)
-                .graphicsLayer { translationY = h * 0.25f - card.value * h * 0.62f; alpha = if (flap.value > 0.4f) 1f else 0f }
-                .shadow(16.dp, RoundedCornerShape(14.du)).clip(RoundedCornerShape(14.du)),
-        ) { MemberCardFace(state, Offset(tilt.x, tilt.y), compact = true) }
-        Canvas(Modifier.fillMaxSize()) { drawEnvelope(flap.value, seal.value, breathe) }
+        // round 4 layering, back to front: open flap lining → card → envelope front. The card starts fully inside the
+        // pocket and only ever shows above the envelope's top edge (never below its bottom while it rises).
+        Canvas(Modifier.fillMaxSize()) { drawEnvelope(flap.value, seal.value, breathe, part = EnvPart.Back) }
+        Box(Modifier.matchParentSize().drawWithContent { clipRect(-w, -h * 4f, w * 2f, h * 0.96f) { this@drawWithContent.drawContent() } }) {
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 18.du).aspectRatio(1.586f)
+                    .graphicsLayer { translationY = h * 0.10f - card.value * (h * 0.10f + size.height * 0.80f); alpha = if (flap.value > 0.4f) 1f else 0f }
+                    .shadow(16.dp, RoundedCornerShape(14.du)).clip(RoundedCornerShape(14.du)),
+            ) { MemberCardFace(state, Offset(tilt.x, tilt.y), compact = true) }
+        }
+        Canvas(Modifier.fillMaxSize()) { drawEnvelope(flap.value, seal.value, breathe, part = EnvPart.Front) }
         // invitation lockup: brand in Limelight foil, letterspaced subtitle, member line (global fonts)
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 26.du, start = 28.du, end = 28.du).fillMaxWidth().graphicsLayer { alpha = 1f - card.value },
@@ -265,8 +271,26 @@ private fun DrawScope.drawStar4(c: Offset, r: Float, brush: Brush, alpha: Float 
     drawPath(p, brush, alpha = alpha)
 }
 
-private fun DrawScope.drawEnvelope(flapOpen: Float, seal: Float, breathe: Float) {
+private enum class EnvPart { Back, Front }
+
+private fun DrawScope.drawEnvelope(flapOpen: Float, seal: Float, breathe: Float, part: EnvPart) {
     val w = size.width; val h = size.height
+    // flap: folds open around the top edge. Its tip (and the clasp) stays clear of the bottom-anchored lockup text
+    val flapH = minOf(h * 0.46f, h - 134.dp.toPx()).coerceAtLeast(h * 0.26f)
+    val k = cos(flapOpen * PI).toFloat() // 1 closed … -1 open
+    val tip = flapH * k
+    val flap = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.5f, tip); close() }
+    if (part == EnvPart.Back) {
+        if (k <= 0f) {
+            // open: brass-foil lining with a fine diagonal pattern, behind the card
+            drawPath(flap, Brush.verticalGradient(listOf(Color(0xFF6E5427), Color(0xFF2A2112)), tip, 0f))
+            clipPath(flap) {
+                var x = -w; val st = 7.dp.toPx()
+                while (x < w * 2) { drawLine(Color(0x44F3E2B0), Offset(x, 0f), Offset(x + w * 0.4f, tip), 0.6f); x += st }
+            }
+        }
+        return
+    }
     val r = CornerRadius(10.dp.toPx())
     val body = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, w, h, r)) }
     drawRoundRect(Color.Black.copy(alpha = 0.5f), Offset(6f, 14f), Size(w - 12f, h - 4f), r)
@@ -300,11 +324,6 @@ private fun DrawScope.drawEnvelope(flapOpen: Float, seal: Float, breathe: Float)
         val gx = w * (breathe * 1.4f - 0.2f)
         drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0x14F3E2B0), Color.Transparent), Offset(gx - w * 0.2f, 0f), Offset(gx + w * 0.2f, h)), blendMode = BlendMode.Plus)
     }
-    // flap: folds open around the top edge, then shows its brass-foil lining
-    val flapH = h * 0.56f
-    val k = cos(flapOpen * PI).toFloat() // 1 closed … -1 open
-    val tip = flapH * k
-    val flap = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.5f, tip); close() }
     if (k > 0f) {
         // flap shadow onto the body, then the flap itself (slightly lighter navy, lit from above)
         drawPath(Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.5f, tip + 8f); close() }, Color(0x33000000))
@@ -315,18 +334,11 @@ private fun DrawScope.drawEnvelope(flapOpen: Float, seal: Float, breathe: Float)
         }
         // foil hairline along the flap edges
         drawPath(Path().apply { moveTo(10.dp.toPx(), 0f); lineTo(w * 0.5f, tip - 2f); lineTo(w - 10.dp.toPx(), 0f) }, foilBrush(0f, 0f, w, tip), style = Stroke(1.1f))
-    } else {
-        // open: brass-foil lining with a fine diagonal pattern
-        drawPath(flap, Brush.verticalGradient(listOf(Color(0xFF6E5427), Color(0xFF2A2112)), tip, 0f))
-        clipPath(flap) {
-            var x = -w; val st = 7.dp.toPx()
-            while (x < w * 2) { drawLine(Color(0x44F3E2B0), Offset(x, 0f), Offset(x + w * 0.4f, tip), 0.6f); x += st }
-        }
     }
     // brass clasp medallion at the flap tip: a minted coin with the four-point star; on opening it lifts and fades
     if (seal < 1f && k > 0f) {
         val c = Offset(w * 0.5f, tip - 2f + seal * -10f)
-        val rad = 21.dp.toPx() * (1f + 0.12f * seal)
+        val rad = 18.dp.toPx() * (1f + 0.12f * seal)
         val a = 1f - seal
         drawCircle(Color.Black.copy(alpha = 0.45f * a), rad, c + Offset(1.5f, 4f))
         drawCircle(foilBrush(c.x - rad, c.y - rad, c.x + rad, c.y + rad), rad, c, alpha = a)

@@ -100,11 +100,11 @@ if wait_for "p11-time-remaining" 12 >/dev/null || [ -n "$(ui_xy 'Time Remaining'
 sleep 2; snap r14_p11b
 # round 4: P11 controls are one tap each — north-up, map-style strip, pick a style, back to follow, window
 adb logcat -d -s FFPerf:I FFAudio:I > shots/real/perf_audio.txt 2>&1
-if tap_text "p11-north" 8; then sleep 4; snap r14d_p11_north; fi
-if tap_text "p11-map-style" 8; then sleep 3; snap r14e_p11_styles; fi
-if tap_text "p11-look-Satellite" 8; then sleep 6; snap r14f_p11_satellite; fi
-if tap_text "p11-follow" 8; then sleep 4; snap r14g_p11_follow; fi
-if tap_text "p11-window" 8; then sleep 3; snap r14h_p11_window_switch; fi
+if tap_text "p11-north" 8; then sleep 11; snap r14d_p11_north; fi
+if tap_text "p11-map-style" 8; then sleep 4; snap r14e_p11_styles; fi
+if tap_text "p11-look-Satellite" 8; then sleep 14; snap r14f_p11_satellite; fi
+if tap_text "p11-follow" 8; then sleep 12; snap r14g_p11_follow; fi
+if tap_text "p11-window" 8; then sleep 8; snap r14h_p11_window_switch; fi
 if tap_text "p11-aircraft" 8; then sleep 2; fi
 # round 4: daily limit is OFF for this release (FeatureFlags.DAILY_LIMIT=false) — step 1: two flights in a row are
 # never blocked; step 2 (below, debug launch extra dailyLimit=true): the quota sheet still renders correctly
@@ -208,6 +208,23 @@ shot "globe:0:2.6" "extra/globe_zoom_max" 9
 shot "map:Satellite" "extra/map_satellite" 14
 shot "map:Streets" "extra/map_streets" 14
 shot "map:Graphite" "extra/map_graphite" 14
+# round 4: Chinese UI (Lishu / 刀隶体 as the default font) — home, gate, settings (quality, font, white noise)
+shot_l() { adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity --es shot "$1" --es lang zh >/dev/null; sleep ${3:-7}; dismiss_anr; adb exec-out screencap -p > "shots/$2.png"; }
+mkdir -p shots/zh
+shot_l "home" "zh/home" 12
+shot_l "moon:0" "zh/moon_gate" 7
+shot_l "moon:1" "zh/moon_open" 9
+shot_l "settings" "zh/settings" 7
+for k in 2 3 4 5; do adb shell input swipe 540 1900 540 800 700; sleep 1.5; adb exec-out screencap -p > shots/zh/settings_$k.png; done
+shot_l "letter:0" "zh/letter_0" 4
+shot_l "letter:1" "zh/letter_1" 4
+shot_l "letter:2" "zh/letter_2" 4
+shot_l "letter:3" "zh/letter_3" 4
+shot_l "seat:Economy:19D" "zh/seat_economy" 5
+shot_l "route:PEK:LHR" "zh/route_intercontinental" 12
+shot_l "globe:0:0.75" "zh/globe_zoom_min" 9
+shot_l "map:Graphite" "zh/map_graphite" 14
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity --es shot settings --es lang en >/dev/null; sleep 3
 source ci/log_shots.sh
 adb shell am force-stop $PKG
 timeout 60 adb logcat -d > shots/logcat.txt

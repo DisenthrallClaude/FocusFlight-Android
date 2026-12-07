@@ -48,6 +48,10 @@ class MainActivity : ComponentActivity() {
         shot = intent?.getStringExtra("shot")
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) com.focusflight.core.network.FeatureFlags.forceDailyLimit = intent?.getBooleanExtra("dailyLimit", false) == true
         intent?.getStringExtra("tier")?.let { t -> com.focusflight.core.designsystem.FFPerf.forced = runCatching { com.focusflight.core.designsystem.Tier.valueOf(t) }.getOrNull() }
+        // debug / CI only: `--es lang zh|en` switches the app language before the first frame (font + copy screenshots)
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) intent?.getStringExtra("lang")?.let { l ->
+            com.focusflight.core.data.I18n.set(this, if (l == "en") com.focusflight.core.data.AppLanguage.En else com.focusflight.core.data.AppLanguage.Zh)
+        }
         setContent {
             CompositionLocalProvider(LocalAppGraph provides graph) {
                 FocusFlightTheme {

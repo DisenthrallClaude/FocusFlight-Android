@@ -97,8 +97,8 @@ object MapStyles {
             layers.put(layer("buildings", "fill", "building", obj("fill-color" to p.building, "fill-opacity" to 0.6)).put("minzoom", 13))
         }
         if (labels) {
-            val name = "[\"format\",[\"upcase\",[\"coalesce\",[\"get\",\"name:en\"],[\"get\",\"name_en\"],[\"get\",\"name:latin\"],[\"get\",\"name\"]]],{\"font-scale\":1.0}," +
-                "\"\\n\",{},[\"coalesce\",[\"get\",\"name:zh\"],[\"get\",\"name:zh-Hans\"],[\"get\",\"name\"]],{\"font-scale\":1.05}]"
+            // round 4: bilingual only when both a Latin and a Chinese name exist and differ (no "马头村 / 马头村" doubles)
+            val name = "[\"case\",[\"all\",[\"any\",[\"has\",\"name:en\"],[\"has\",\"name_en\"],[\"has\",\"name:latin\"]],[\"any\",[\"has\",\"name:zh\"],[\"has\",\"name:zh-Hans\"]],[\"!=\",[\"coalesce\",[\"get\",\"name:en\"],[\"get\",\"name_en\"],[\"get\",\"name:latin\"]],[\"coalesce\",[\"get\",\"name:zh\"],[\"get\",\"name:zh-Hans\"]]]],[\"format\",[\"upcase\",[\"coalesce\",[\"get\",\"name:en\"],[\"get\",\"name_en\"],[\"get\",\"name:latin\"]]],{\"font-scale\":1.0},\"\\n\",{},[\"coalesce\",[\"get\",\"name:zh\"],[\"get\",\"name:zh-Hans\"]],{\"font-scale\":1.05}],[\"format\",[\"coalesce\",[\"get\",\"name:zh\"],[\"get\",\"name:zh-Hans\"],[\"get\",\"name\"]],{\"font-scale\":1.05}]]"
             layers.put(obj(
                 "id" to "places", "type" to "symbol", "source" to "omt", "source-layer" to "place",
                 "filter" to JSONArray("[\"in\",[\"get\",\"class\"],[\"literal\",[\"city\",\"town\",\"village\",\"suburb\",\"hamlet\"]]]"),

@@ -158,7 +158,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
         // great-circle route inside the free area above the cards (margins kept); long hauls zoom out and pan across,
         // antimeridian-safe. Rings follow the ruler; manual pinch / pan is allowed until the next selection.
         val wDp = constraints.maxWidth / dens; val hDp = constraints.maxHeight / dens
-        val freeTop = 78f * ds; val freeBottom = hDp * 0.50f; val side = 44f * ds
+        val freeTop = 78f * ds; val freeBottom = hDp * 0.50f; val side = 62f * ds   // room for the IATA badges at both ends
         fun frameCam(a: Airport, b: Airport): Cam {
             val pts = (0..48).map { Geo.interpolate(a.lat, a.lon, b.lat, b.lon, it / 48.0) }
             var prev = pts[0].second
@@ -169,7 +169,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
             val spanX = ((x1 - x0) / 360.0 * 512.0).coerceAtLeast(1e-6)
             val spanY = ((y1 - y0) / (2 * Math.PI) * 512.0).coerceAtLeast(1e-6)
             val availW = (wDp - 2 * side).toDouble(); val availH = (freeBottom - freeTop - 2 * 28f * ds).toDouble()
-            val z = (ln(minOf(availW / spanX, availH / spanY)) / ln(2.0)).coerceIn(1.2, 9.5)
+            val z = (ln(minOf(availW / spanX, availH / spanY)) / ln(2.0)).coerceIn(0.2, 9.5)   // long hauls (PEK–LHR, SFO–HND) need < z1.2 to keep both ends on screen
             val cx = (x0 + x1) / 2; val cyM = (y0 + y1) / 2
             // the free area's centre sits above the screen centre: move the camera target south by that many dp
             val dyDp = hDp / 2 - (freeTop + freeBottom) / 2
@@ -323,7 +323,7 @@ private fun AirportCard(a: Airport, minutes: Int, selected: Boolean, onClick: ()
                 Text(a.iata, style = FFType.label(12.dsp, FontWeight.Medium), color = lerp(Color(0xFFE6E6E9), Color(0xFF1A1A1C), t))
             }
             Spacer(Modifier.height(14.du))
-            Text("${a.city} /", style = FFType.label(12.dsp, FontWeight.Medium), color = lerp(Color.White, Color(0xFF141416), t), maxLines = 1)
+            Text("${a.city} /", style = FFType.label(12.dsp, FontWeight.Medium), color = lerp(Color.White, Color(0xFF141416), t), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.du))
             Text((if (a.country.isNotBlank()) "${a.country} · " else "") + Geo.fmtDuration(minutes, short = true), style = FFType.label(11.5.dsp, FontWeight.Normal), color = lerp(Color(0xFF9E9EA2), Color(0xFF55555A), t))
         }

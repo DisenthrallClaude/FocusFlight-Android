@@ -185,7 +185,7 @@ object FFPerf {
         (0 until Runtime.getRuntime().availableProcessors()).maxOf { i ->
             File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq").takeIf { it.canRead() }?.readText()?.trim()?.toLongOrNull() ?: 0L
         } / 1_000_000f
-    }.getOrDefault(0f)
+    }.getOrDefault(0f).let { if (it < 0.3f || it > 6f) 0f else it }   // emulators report nonsense (e.g. "2" kHz) → unknown
 
     private fun agslWorks(): Boolean = Build.VERSION.SDK_INT >= 33 && runCatching {
         android.graphics.RuntimeShader("half4 main(float2 p) { return half4(1.0); }"); true

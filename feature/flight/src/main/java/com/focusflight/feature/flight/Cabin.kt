@@ -142,7 +142,8 @@ fun CabinScreen(booking: Booking, onBack: () -> Unit, onBoard: (Booking) -> Unit
         SeatMap(lay, cabin, seat, scroll, Modifier.fillMaxSize().padding(top = topInset(95.du))) { s -> seat = s; haptics.select(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.SeatSelect) }
 
         // header
-        Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1B1B1D), Color(0xFF1B1B1D), Color.Transparent))).padding(top = topInset(14.du), start = 17.du, end = 17.du).height(100.du)) {
+        // round 4: opaque down past the route row, so rows / column letters scrolled under it never show through the text
+        Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color(0xFF1B1B1D), 0.8f to Color(0xFF1B1B1D), 1f to Color.Transparent)).padding(top = topInset(14.du), start = 17.du, end = 17.du).height(100.du)) {
             Text(tx("Select Cabin"), style = FFType.display(19.5.dsp), color = FFColors.White, modifier = Modifier.padding(top = 6.du))
             GlassIconButton(FFIcons.Locate, { locate() }, Modifier.align(Alignment.TopEnd), size = 29.du, iconSize = 15.du, contentDescription = "Locate my seat")
             Row(Modifier.align(Alignment.TopStart).padding(top = 47.du).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {

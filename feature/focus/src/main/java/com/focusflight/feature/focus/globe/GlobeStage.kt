@@ -1,5 +1,8 @@
 package com.focusflight.feature.focus.globe
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -126,7 +129,12 @@ fun GlobeStage(
             scaleX = z; scaleY = z; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, GlobeMath.CENTER_Y)
         }) {
         // --- 3D globe ---
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
+        // round 4: zoomed out below 1× the globe body is rendered into a wider canvas (same radius / centre, framed from
+        // the screen size) so its sides are never cut by the screen-sized canvas edges; normal zoom keeps the cheap size
+        val zoomedOut by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { state.zoom < 0.995f } }
+        val wideDp = with(androidx.compose.ui.platform.LocalDensity.current) { (w * 1.8f).toDp() }
+        val widen = zoomedOut && (backend == GlobeBackend.Shader || backend == GlobeBackend.Software)
+        Box((if (widen) Modifier.wrapContentWidth(unbounded = true).requiredWidth(wideDp).fillMaxHeight() else Modifier.fillMaxSize()).graphicsLayer { alpha = fade.value }) {
             when {
                 preview != null -> Box(Modifier.fillMaxSize().graphicsLayer { translationY = offsetPx }) { preview() }
                 inspection -> Unit
@@ -137,7 +145,7 @@ fun GlobeStage(
                 }) {
                     ShaderGlobe(
                         orientation = { state.renderLat to state.renderLon }, mode = style, brightness = { 1f },
-                        appear = { fade.value }, animate = visible,
+                        appear = { fade.value }, animate = visible, camW = w,
                         onReady = { ready = true },
                         onFail = { backend = FilamentSupport.available?.let { if (it) GlobeBackend.Filament else GlobeBackend.Software } ?: GlobeBackend.Probing },
                     )
@@ -171,8 +179,8 @@ fun GlobeStage(
                     SoftwareGlobe(
                         animate = visible,
                         orientation = { state.renderLat to state.renderLon },
-                        framing = { fw, fh -> Triple(fw / 2f, fh * GlobeMath.CENTER_Y, GlobeMath.silhouetteRadius(fw, fh)) },
-                        camDist = { fw, fh -> GlobeMath.cameraDistance(fw, fh) },
+                        framing = { fw, fh -> Triple(fw / 2f, fh * GlobeMath.CENTER_Y, GlobeMath.silhouetteRadius(w, fh)) },
+                        camDist = { _, fh -> GlobeMath.cameraDistance(w, fh) },
                         resolution = 0.42f,
                         brightness = { brightState * 1.05f },
                         onFirstFrame = { ready = true },
