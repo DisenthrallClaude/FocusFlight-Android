@@ -385,6 +385,7 @@ private fun ss(a: Float, b: Float, x: Float): Float { val t = ((x - a) / (b - a)
 
 private fun launchPlume(st: List<Sticker>, w: Float, cy1: Float, sx: Float) {
     val rnd = Random(System.nanoTime())
+    val homes = stickerHomes(st, w, cy1, sx, rnd)
     st.forEachIndexed { i, s ->
         val t = i / st.size.toFloat()
         val speck = rnd.nextInt(5) == 0
@@ -394,14 +395,38 @@ private fun launchPlume(st: List<Sticker>, w: Float, cy1: Float, sx: Float) {
         val ang = Math.toRadians((rnd.rf(-34f, 34f) - 90f).toDouble())
         val sp = rnd.rf(90f, 290f) * sx
         s.vx = (cos(ang) * sp).toFloat(); s.vy = (sin(ang) * sp).toFloat()
-        val stray = rnd.nextInt(6) == 0
-        val tt = rnd.nextFloat()
-        s.hx = w / 2 + (if (rnd.nextBoolean()) 1 else -1) * (34f + 178f * tt) * sx * (if (stray) 1.8f else 1f) * rnd.rf(0.3f, 1f)
-        s.hy = cy1 + (-40f - 545f * tt) * sx - (if (stray) 90f * sx else 0f)
-        if (i % 9 == 0) { s.hx = w / 2 + rnd.rf(-40f, 40f) * sx; s.hy = cy1 - rnd.rf(30f, 60f) * sx }
+        s.hx = homes[i].x; s.hy = homes[i].y
         s.rot = rnd.rf(-0.6f, 0.6f); s.spin = rnd.rf(-1.5f, 1.5f); s.alpha = 0f
         s.vt = -(0.35f + t * 40 * 0.03f) // emission delay: 350 ms + 30 ms per sticker
     }
+}
+
+/**
+ * Where each sticker settles once the moon has become the button: a loose, non-overlapping constellation in the
+ * band between the "Cleared for departure" copy and the Enter button, biggest pieces placed first and kept out of
+ * the button's halo — so nothing ever sits on the text or the CTA.
+ */
+private fun stickerHomes(st: List<Sticker>, w: Float, cy1: Float, sx: Float, rnd: Random): List<Offset> {
+    val du = sx
+    val top = 262f * du; val bottom = 690f * du; val left = 26f * du; val right = w - 26f * du
+    val bx = w / 2f; val by = cy1
+    val order = st.indices.sortedByDescending { st[it].size }
+    val out = arrayOfNulls<Offset>(st.size)
+    val placed = ArrayList<Pair<Offset, Float>>()
+    for (i in order) {
+        val r = st[i].size * du * 0.40f
+        var best: Offset? = null
+        for (k in 0 until 60) {
+            val c = Offset(rnd.rf(left + r, right - r), rnd.rf(top + r, bottom - r))
+            if (hypot(c.x - bx, c.y - by) < 58f * du + r) continue
+            val slack = if (k < 40) 1f else 0.7f
+            if (placed.any { (p, pr) -> hypot(c.x - p.x, c.y - p.y) < (r + pr) * slack }) continue
+            best = c; break
+        }
+        val c = best ?: Offset(rnd.rf(left, right), rnd.rf(top, bottom))
+        out[i] = c; placed += c to r
+    }
+    return out.map { it!! }
 }
 
 private fun startVortex(st: List<Sticker>, w: Float, h: Float) {

@@ -86,10 +86,10 @@ tap_text "Enter FocusFlight"; sleep 5; snap r03_p1
 tap_text "Start focus flight" 14; sleep 6; snap r04_p5
 tap_text "Start Focus Flight" 14; sleep 4; snap r05_p6
 tap_text "Check in" 12; sleep 3; snap r06_p7
-HXY=$(wait_for "tear-hint" 10); [ -z "$HXY" ] && HXY=$(ui_xy "Swipe along the line to tear"); HY=$(echo $HXY | cut -d' ' -f2)
-if [ -n "$HY" ]; then TY=$((HY - 190)); adb shell input swipe 90 $TY 1010 $TY 1400; echo "REAL-FLOW: tear swipe y=$TY" >> shots/real/log.txt; else echo "REAL-FLOW: tear hint not found" >> shots/real/log.txt; fi
-sleep 0.6; snap r07_p7_torn
-sleep 3; snap r08_p8
+sleep 2; TXY=$(wait_for "tear-line" 10); TY=$(echo $TXY | cut -d' ' -f2)
+if [ -n "$TY" ]; then adb shell input swipe 70 $TY 1050 $TY 1600; echo "REAL-FLOW: tear swipe along perforation y=$TY" >> shots/real/log.txt; else echo "REAL-FLOW: tear line not found" >> shots/real/log.txt; fi
+sleep 1.2; snap r07_p7_torn
+wait_for "Continue" 14 >/dev/null; sleep 1; snap r08_p8
 tap_text "Continue" 14; sleep 2; snap r09_p8_scenario
 tap_text "Board" 10; sleep 2; snap r10_after_board
 if tap_text "Not this time" 5; then echo "REAL-FLOW: airplane-mode sheet answered" >> shots/real/log.txt; fi
@@ -103,7 +103,7 @@ if tap_text "End Flight" 6; then sleep 1; tap_text "Tap again to end the flight"
 snap r14b_ended
 adb shell input keyevent KEYCODE_BACK; sleep 3; snap r14c_home
 tap_text "Start focus flight" 10; sleep 6; tap_text "Start Focus Flight" 10; sleep 4; tap_text "Check in" 10; sleep 3
-HXY=$(wait_for "tear-hint" 8); HY=$(echo $HXY | cut -d' ' -f2); [ -n "$HY" ] && adb shell input swipe 90 $((HY - 190)) 1010 $((HY - 190)) 1400
+sleep 2; TXY=$(wait_for "tear-line" 8); TY=$(echo $TXY | cut -d' ' -f2); [ -n "$TY" ] && adb shell input swipe 70 $TY 1050 $TY 1600
 sleep 4; tap_text "Continue" 12; sleep 2; tap_text "Board" 8; sleep 3; snap r15_quota
 if wait_for "quota-sheet" 6 >/dev/null; then echo "REAL-FLOW: QUOTA PASS daily-limit sheet shown" | tee -a shots/real/log.txt; else echo "REAL-FLOW: QUOTA FAIL" | tee -a shots/real/log.txt; fi
 adb logcat -d -s FFTAP:I > shots/real/fftap.txt 2>&1

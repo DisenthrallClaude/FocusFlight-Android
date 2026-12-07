@@ -185,21 +185,31 @@ fun BoardingScreen(booking: Booking, onBack: () -> Unit, onTorn: () -> Unit, sta
                 if (checkedIn && !released && freezeTear == null) {
                     Box(
                         Modifier.align(Alignment.TopStart).offset(y = (BODY_H - 30).du).fillMaxWidth().height(60.du)
+                            .tapProbe("tear-line")
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown()
-                                    var x = down.position.x
                                     var lastTick = tear.value
-                                    drag(down.id) { c ->
-                                        x += c.positionChange().x
-                                        c.consume()
-                                        val f = (x / size.width).coerceIn(0f, 1f)
-                                        if (f > tear.value) {
-                                            scope.launch { tear.snapTo(f) }
+                                    var f = (down.position.x / size.width).coerceIn(0f, 1f)
+                                    var maxF = tear.value
+                                    // manual loop (not drag {}): slow devices deliver a quick swipe as one or two
+                                    // coalesced events, and the release event's own position must count too
+                                    while (!released) {
+                                        val ev = awaitPointerEvent()
+                                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        f = (c.position.x / size.width).coerceIn(0f, 1f)
+                                        if (c.pressed) c.consume()
+                                        if (f > maxF) {
+                                            maxF = f
+                                            val v = f
+                                            scope.launch { tear.snapTo(v) }
                                             if (f - lastTick > 0.05f) { lastTick = f; haptics.tear(0.25f + f * 0.6f); if (!com.focusflight.core.designsystem.FFAudio.has(com.focusflight.core.designsystem.Sfx.PaperTear) || f < 0.06f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.PaperTear) }
                                         }
-                                        if (f > 0.93f) release()
+                                        if (maxF > 0.93f) { release(); break }
+                                        if (!c.pressed) break
                                     }
+                                    // a decisive stroke that ran most of the line tears clean through
+                                    if (!released && maxF > 0.8f) release()
                                     if (!released) scope.launch { tear.animateTo(0f, spring(0.5f, 300f)) }
                                 }
                             },
