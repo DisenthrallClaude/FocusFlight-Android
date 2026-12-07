@@ -34,6 +34,9 @@ class GlobeState(private val scope: CoroutineScope, homeLat: Double, homeLon: Do
     private val lat = Animatable((homeLat + GlobeMath.PITCH_OFFSET + 22.0).toFloat())
     private val sway = Animatable(0f)
     private val extra = Animatable(0f)
+    /** Round 4: pinch zoom of the whole globe (visual scale around its centre). */
+    private val zoomA = Animatable(1f)
+    val zoom: Float get() = zoomA.value
 
     /** Values sampled once per frame (read in draw phase / by the renderer). */
     var renderLon by mutableFloatStateOf(lon.value); private set
@@ -79,6 +82,34 @@ class GlobeState(private val scope: CoroutineScope, homeLat: Double, homeLon: Do
         homeLat = newLat; homeLon = newLon
         if (!interacting) goHome(delayMs = 0)
     }
+
+    // ---- pinch zoom: rubber band past the limits, inertia on release, spring back into range ----
+    fun zoomBy(factor: Float) {
+        if (factor <= 0f || factor.isNaN()) return
+        val cur = zoomA.value
+        var next = cur * factor
+        // resistance outside [MIN, MAX]: only a third of the gesture applies
+        if (next > ZOOM_MAX) next = ZOOM_MAX * Math.pow((next / ZOOM_MAX).toDouble(), 0.33).toFloat()
+        if (next < ZOOM_MIN) next = ZOOM_MIN * Math.pow((next / ZOOM_MIN).toDouble(), 0.33).toFloat()
+        scope.launch { zoomA.snapTo(next.coerceIn(ZOOM_MIN * 0.75f, ZOOM_MAX * 1.25f)) }
+    }
+
+    /** [velocity] in zoom units per second at release. */
+    fun zoomRelease(velocity: Float) {
+        scope.launch {
+            zoomA.updateBounds(ZOOM_MIN * 0.8f, ZOOM_MAX * 1.2f)
+            if (kotlin.math.abs(velocity) > 0.05f && zoomA.value in ZOOM_MIN..ZOOM_MAX)
+                zoomA.animateDecay(velocity.coerceIn(-6f, 6f), exponentialDecay(frictionMultiplier = 3.2f))
+            zoomA.updateBounds(null, null)
+            val target = zoomA.value.coerceIn(ZOOM_MIN, ZOOM_MAX)
+            if (target != zoomA.value) zoomA.animateTo(target, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 260f))
+        }
+    }
+
+    /** Screenshots: pin the zoom. */
+    fun snapZoom(z: Float) { scope.launch { zoomA.snapTo(z.coerceIn(ZOOM_MIN, ZOOM_MAX)) } }
+
+    companion object { const val ZOOM_MIN = 0.75f; const val ZOOM_MAX = 2.6f }
 
     fun dragStart() {
         job?.cancel()

@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -97,10 +98,17 @@ fun TicketCard(f: Flight, modifier: Modifier = Modifier) {
             drawLine(Color.White.copy(alpha = 0.10f), Offset(x, 10f), Offset(x, size.height - 10f), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
             drawCircle(Color(0xFF111113), 6.dp.toPx(), Offset(x, 0f)); drawCircle(Color(0xFF111113), 6.dp.toPx(), Offset(x, size.height))
         }
-        Text(DayMath.fmt("MMMM d, yyyy", f.startedAt), style = FFType.label(12.4.dsp, FontWeight.Normal), color = Color(0xFFC2C2C6), modifier = Modifier.padding(start = 15.du, top = 21.du))
-        TicketBadge(f.status, Modifier.align(Alignment.TopEnd).padding(top = 14.du, end = 14.du), scale = 1f)
-        Row(Modifier.align(Alignment.BottomStart).padding(start = 15.du, end = 14.du, bottom = 26.du).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(f.from.iata, style = FFType.mono(25.dsp, FontWeight.Bold).copy(brush = MetalText))
+        // round 4 layout: four fixed bands so nothing can collide, whatever the language, font or font scale —
+        // ① date (single line, leaves room for the status chip) ② seat · distance · time ③ IATA codes ④ cities
+        val ell = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        Text(DayMath.fmt(if (com.focusflight.core.data.I18n.zh) "yyyy年M月d日" else "MMM d, yyyy", f.startedAt), style = FFType.label(11.6.dsp, FontWeight.Normal),
+            color = Color(0xFFC2C2C6), maxLines = 1, softWrap = false, overflow = ell,
+            modifier = Modifier.padding(start = 15.du, top = 14.du, end = 96.du))
+        TicketBadge(f.status, Modifier.align(Alignment.TopEnd).padding(top = 12.du, end = 14.du), scale = 0.92f)
+        Text("${f.seat} · ${formatDistance(f.distanceKm, LocalDistanceUnit.current)} · ${f.focusedSeconds / 60} min", style = FFType.mono(8.dsp), color = FFColors.Steel400,
+            maxLines = 1, softWrap = false, overflow = ell, modifier = Modifier.padding(start = 15.du, top = 32.du, end = 72.du))
+        Row(Modifier.align(Alignment.BottomStart).padding(start = 15.du, end = 14.du, bottom = 30.du).fillMaxWidth().height(30.du), verticalAlignment = Alignment.CenterVertically) {
+            Text(f.from.iata, style = FFType.mono(24.dsp, FontWeight.Bold).copy(brush = MetalText), maxLines = 1, softWrap = false)
             Spacer(Modifier.width(10.du))
             Icon(FFIcons.PlaneRight, null, tint = Color(0xFFBDBDC1), modifier = Modifier.size(14.du))
             Canvas(Modifier.weight(1f).height(2.du)) {
@@ -108,13 +116,12 @@ fun TicketCard(f: Flight, modifier: Modifier = Modifier) {
                 drawCircle(Color(0xFFBDBDC1), 2.dp.toPx(), Offset(size.width - 3f, size.height / 2))
             }
             Spacer(Modifier.width(10.du))
-            Text(f.to.iata, style = FFType.mono(25.dsp, FontWeight.Bold).copy(brush = MetalText))
+            Text(f.to.iata, style = FFType.mono(24.dsp, FontWeight.Bold).copy(brush = MetalText), maxLines = 1, softWrap = false)
         }
-        Row(Modifier.align(Alignment.BottomStart).padding(start = 15.du, end = 14.du, bottom = 10.du).fillMaxWidth()) {
-            Text(f.from.city, style = FFType.label(8.6.dsp), color = FFColors.Steel300, modifier = Modifier.weight(1f))
-            Text("${f.seat} · ${formatDistance(f.distanceKm, LocalDistanceUnit.current)} · ${f.focusedSeconds / 60} min", style = FFType.mono(8.dsp), color = FFColors.Steel400)
-            Spacer(Modifier.weight(1f))
-            Text(f.to.city, style = FFType.label(8.6.dsp), color = FFColors.Steel300)
+        Row(Modifier.align(Alignment.BottomStart).padding(start = 15.du, end = 14.du, bottom = 11.du).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.du)) {
+            Text(f.from.city, style = FFType.label(8.6.dsp), color = FFColors.Steel300, maxLines = 1, softWrap = false, overflow = ell, modifier = Modifier.weight(1f))
+            Text(f.to.city, style = FFType.label(8.6.dsp), color = FFColors.Steel300, maxLines = 1, softWrap = false, overflow = ell,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -229,9 +236,10 @@ fun FlightLogFan(flights: List<Flight>, open: Boolean, onClose: () -> Unit, onOp
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlassIconButton(FFIcons.Close, { close() }, contentDescription = "Close flight log")
                 Spacer(Modifier.width(12.du))
-                Column {
-                    Text(tx("Flight Log"), style = FFType.display(22.dsp), color = FFColors.White)
-                    Text("${flights.size} tickets · swipe to browse", style = FFType.label(10.dsp), color = FFColors.Steel300)
+                Column(Modifier.weight(1f)) {
+                    Text(tx("Flight Log"), style = FFType.display(22.dsp), color = FFColors.White, maxLines = 1)
+                    Text(if (com.focusflight.core.data.I18n.zh) "${flights.size} 张机票 · 左右滑动浏览" else "${flights.size} tickets · swipe to browse", style = FFType.label(10.dsp),
+                        color = FFColors.Steel300, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
         }

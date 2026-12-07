@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -324,10 +325,10 @@ fun DetailPage(
                 trailing()
             }
             Spacer(Modifier.height(18.du))
-            Text(title, style = FFType.display(26.dsp), color = FFColors.White)
+            Text(title, style = FFType.display(26.dsp), color = FFColors.White, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Spacer(Modifier.height(4.du))
-                Text(subtitle, style = FFType.label(11.dsp), color = FFColors.Steel300)
+                Text(subtitle, style = FFType.label(11.dsp), color = FFColors.Steel300, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(18.du))
             content()
@@ -358,8 +359,12 @@ fun GroupRow(
         horizontalArrangement = Arrangement.spacedBy(10.du),
     ) {
         if (icon != null) Icon(icon, null, tint = if (destructive) Color(0xFFE5484D) else FFColors.Steel200, modifier = Modifier.size(17.du))
-        Text(title, style = FFType.label(12.5.dsp), color = if (destructive) Color(0xFFE5484D) else FFColors.White, modifier = Modifier.weight(1f))
-        if (value != null) Text(value, style = FFType.label(11.5.dsp), color = FFColors.Steel300)
+        // round 4: the title keeps its width (wraps to 2 lines at most); a long value ellipsizes instead of crushing it
+        Text(title, style = FFType.label(12.5.dsp), color = if (destructive) Color(0xFFE5484D) else FFColors.White, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = true).widthIn(min = 64.du))
+        if (value != null) Text(value, style = FFType.label(11.5.dsp), color = FFColors.Steel300, maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1.2f, fill = false))
         if (trailing != null) trailing()
         else if (onClick != null) Icon(FFIcons.ChevronRight, null, tint = FFColors.Steel400, modifier = Modifier.size(13.du))
     }

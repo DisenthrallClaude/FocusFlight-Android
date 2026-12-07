@@ -134,8 +134,9 @@ private val PLACEHOLDER_SIZES = floatArrayOf(98f, 86f, 78f, 92f, 72f, 64f, 58f, 
 private fun buildStickers(bank: List<StickerImage>): List<Sticker> =
     if (bank.isEmpty()) PLACEHOLDER_SIZES.mapIndexed { i, sz -> Sticker(i % 6, sz) }
     else {
-        val n = bank.size
-        bank.mapIndexed { i, im -> Sticker(-1, (108f - 48f * (if (n > 1) i / (n - 1f) else 0f)) * (if (n > 16) (16f / n).coerceAtLeast(0.6f) else 1f), im) }
+        val chosen = StickerBank.pick(bank, Random(System.nanoTime()))
+        val n = chosen.size
+        chosen.mapIndexed { i, im -> Sticker(-1, (108f - 48f * (if (n > 1) i / (n - 1f) else 0f)) * (if (n > 16) (16f / n).coerceAtLeast(0.6f) else 1f), im) }
     }
 
 private class Mote(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float, val max: Float)
@@ -162,12 +163,9 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
     var leaving by remember { mutableStateOf(false) }
     var frame by remember { mutableLongStateOf(0L) }
     val copyIn = remember { Animatable(if (landed) 1f else 0f) }
-    val field = remember { StickerField() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) {
-        val bank = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { StickerBank.load(ctx) }
-        if (bank.isNotEmpty() && field.st.none { it.img != null }) field.st = buildStickers(bank)
-    }
+    // 16 small WebPs (≤384 px) decode in well under 100 ms; loading up front keeps screenshots / first plume exact
+    val field = remember { StickerBank.load(ctx); StickerField() }
     val motes = remember { ArrayList<Mote>() }
     var feed by remember { mutableFloatStateOf(0f) }
     var vortexAt by remember { mutableLongStateOf(0L) }
@@ -423,8 +421,11 @@ private fun ss(a: Float, b: Float, x: Float): Float { val t = ((x - a) / (b - a)
 private fun launchPlume(st: List<Sticker>, w: Float, cy1: Float, sx: Float) {
     val rnd = Random(System.nanoTime())
     // every image exactly once, in a fresh random slot each time the plume launches
-    val imgs = st.mapNotNull { it.img }.shuffled(rnd)
-    if (imgs.size == st.size) st.forEachIndexed { i, s -> s.img = imgs[i] }
+    val bank = StickerBank.loaded()
+    if (bank != null && bank.isNotEmpty() && st.all { it.img != null }) {
+        val imgs = StickerBank.pick(bank, rnd)
+        if (imgs.size == st.size) st.forEachIndexed { i, s -> s.img = imgs[i] }
+    }
     val homes = stickerHomes(st, w, cy1, sx, rnd)
     st.forEachIndexed { i, s ->
         val t = i / st.size.toFloat()

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -166,18 +167,20 @@ private fun RecentFlightCard(f: Flight?, modifier: Modifier, onClick: () -> Unit
             }
             return@GlassCard
         }
-        Column(Modifier.padding(start = 17.4.du, top = 17.8.du)) {
-            Text("${f.from.iata} → ${f.to.iata}", style = FFType.display(27.4.dsp).copy(brush = MetalText, fontWeight = FontWeight.Bold, letterSpacing = 0.005.em))
+        // round 4: the title column stops short of the status badge; long city pairs ellipsize on one line
+        Column(Modifier.padding(start = 17.4.du, top = 17.8.du, end = 112.du)) {
+            Text("${f.from.iata} → ${f.to.iata}", style = FFType.display(27.4.dsp).copy(brush = MetalText, fontWeight = FontWeight.Bold, letterSpacing = 0.005.em), maxLines = 1, softWrap = false)
             Spacer(Modifier.height(2.du))
-            Text("${f.from.city} → ${f.to.city}", style = FFType.label(12.6.dsp, FontWeight.Normal), color = Color(0xFFBDBDC1))
+            Text("${f.from.city} → ${f.to.city}", style = FFType.label(12.6.dsp, FontWeight.Normal), color = Color(0xFFBDBDC1), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         TicketBadge(f.status, Modifier.align(Alignment.TopEnd).padding(top = 19.8.du, end = 16.6.du))
         Row(Modifier.align(Alignment.BottomStart).padding(start = 17.4.du, bottom = 15.du).fillMaxWidth().padding(end = 34.du), verticalAlignment = Alignment.Bottom) {
-            Text(f.seat, style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White)
-            Spacer(Modifier.width(20.du))
-            Text(formatDistance(f.distanceKm, LocalDistanceUnit.current), style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White)
-            Spacer(Modifier.weight(1f))
-            Text(com.focusflight.core.data.DayMath.fmt("yyyy/MM/dd", f.startedAt), style = FFType.label(14.dsp, FontWeight.Normal), color = Color(0xFFA9A9AD))
+            Text(f.seat, style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White, maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(16.du))
+            Text(formatDistance(f.distanceKm, LocalDistanceUnit.current), style = FFType.label(14.6.dsp, FontWeight.SemiBold), color = FFColors.White, maxLines = 1, softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.weight(1f).widthIn(min = 8.du))
+            Text(com.focusflight.core.data.DayMath.fmt("yyyy/MM/dd", f.startedAt), style = FFType.label(14.dsp, FontWeight.Normal), color = Color(0xFFA9A9AD), maxLines = 1, softWrap = false)
         }
     }
 }
@@ -195,7 +198,7 @@ internal fun TicketBadge(status: FlightStatus, modifier: Modifier = Modifier, sc
             .background(if (done) Brush.verticalGradient(listOf(Color(0xFF6F6F74), Color(0xFF3F3F43), Color(0xFF55555A))) else Brush.verticalGradient(listOf(Color(0xFF3E3E42), Color(0xFF2F2F32))))
             .padding(horizontal = (6.6f * scale).du, vertical = (2.6f * scale).du),
     ) {
-        Text(status.name, style = FFType.label((9.6f * scale).dsp, FontWeight.SemiBold).copy(letterSpacing = 0.03.em), color = Color(0xFFEDEDEF))
+        Text(tx(status.name), style = FFType.label((9.6f * scale).dsp, FontWeight.SemiBold).copy(letterSpacing = 0.03.em), color = Color(0xFFEDEDEF), maxLines = 1, softWrap = false)
     }
 }
 

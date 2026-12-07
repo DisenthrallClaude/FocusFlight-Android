@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.calculateZoom
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -119,6 +120,11 @@ fun GlobeStage(
         val offsetPx = cy - h / 2f
         val radius = GlobeMath.silhouetteRadius(w, h)
 
+        // round 4: pinch zoom scales every visual layer together (crisp: AGSL / vector layers re-render, no offscreen)
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val z = state.zoom
+            scaleX = z; scaleY = z; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, GlobeMath.CENTER_Y)
+        }) {
         // --- 3D globe ---
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
             when {
@@ -220,6 +226,7 @@ fun GlobeStage(
             }
         }
 
+        }
         // --- gestures ---
         if (interactive) {
             Box(
@@ -232,19 +239,39 @@ fun GlobeStage(
                         state.dragStart()
                         var travelled = 0f
                         var lastTick = 0f
-                        drag(down.id) { change ->
-                            val d = change.positionChange()
-                            travelled += hypot(d.x, d.y)
-                            tracker.addPosition(change.uptimeMillis, change.position)
-                            state.dragBy(d.x, d.y, radius)
-                            change.consume()
-                            if (travelled - lastTick > 90.dp.toPx()) { lastTick = travelled; haptics.tick() }
+                        // round 4: one finger rotates, two fingers pinch-zoom (with inertia and spring-back at the limits)
+                        var pinching = false
+                        var zoomVel = 0f
+                        var lastMs = down.uptimeMillis
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val pressed = ev.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) break
+                            val now = ev.changes.maxOf { it.uptimeMillis }
+                            val dt = ((now - lastMs).coerceAtLeast(1L)) / 1000f
+                            lastMs = now
+                            if (pressed.size >= 2) {
+                                if (!pinching) { pinching = true; haptics.tick() }
+                                val zf = ev.calculateZoom()
+                                state.zoomBy(zf)
+                                zoomVel = zoomVel * 0.6f + ((zf - 1f) * state.zoom / dt) * 0.4f
+                                ev.changes.forEach { it.consume() }
+                            } else if (!pinching) {
+                                val change = pressed.first()
+                                val d = change.positionChange()
+                                travelled += hypot(d.x, d.y)
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                state.dragBy(d.x, d.y, radius * state.zoom)
+                                change.consume()
+                                if (travelled - lastTick > 90.dp.toPx()) { lastTick = travelled; haptics.tick() }
+                            }
                         }
+                        if (pinching) { state.zoomRelease(zoomVel); state.dragEnd(0f, 0f, radius * state.zoom); return@awaitEachGesture }
                         val v = tracker.calculateVelocity()
                         val vx = if (abs(v.x) < 50f) 0f else v.x
                         val vy = if (abs(v.y) < 50f) 0f else v.y
                         if (hypot(vx, vy) > 1800f) com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.GlobeSpin, (hypot(vx, vy) / 6000f).coerceIn(0.4f, 1f))
-                        state.dragEnd(vx, vy, radius)
+                        state.dragEnd(vx, vy, radius * state.zoom)
                     }
                 },
             )

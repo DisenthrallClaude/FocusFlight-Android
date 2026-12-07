@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
         val graph = AppGraph.get(this)
         demo = intent?.getBooleanExtra("demo", false) == true
         shot = intent?.getStringExtra("shot")
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) com.focusflight.core.network.FeatureFlags.forceDailyLimit = intent?.getBooleanExtra("dailyLimit", false) == true
         intent?.getStringExtra("tier")?.let { t -> com.focusflight.core.designsystem.FFPerf.forced = runCatching { com.focusflight.core.designsystem.Tier.valueOf(t) }.getOrNull() }
         setContent {
             CompositionLocalProvider(LocalAppGraph provides graph) {
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra("demo", false)) { demo = true; epoch++ }
         com.focusflight.core.designsystem.FFPerf.forced = intent.getStringExtra("tier")?.let { t -> runCatching { com.focusflight.core.designsystem.Tier.valueOf(t) }.getOrNull() }
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) com.focusflight.core.network.FeatureFlags.forceDailyLimit = intent.getBooleanExtra("dailyLimit", false)
         intent.getStringExtra("shot")?.let { shot = it; epoch++ }
     }
 }

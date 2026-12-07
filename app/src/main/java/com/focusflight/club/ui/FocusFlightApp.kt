@@ -176,7 +176,7 @@ fun FocusFlightApp(
         val scene = TakeoffCity.pick(prefs.takeoffCity, prefs.lastScene)
         scope.launch { graph.prefs.update { it.copy(lastScene = scene) } }
         FlightSession.start(b.copy(scene = scene, createdAt = System.currentTimeMillis()), speed = if (demo) 30f else 1f)
-        if (!demo) com.focusflight.core.network.Membership.consumeFlight()
+        if (!demo && com.focusflight.core.network.FeatureFlags.DAILY_LIMIT) com.focusflight.core.network.Membership.consumeFlight()
         // the service is best effort: a refused foreground start (permission, background limits) must never block boarding
         runCatching { FocusFlightService.start(ctx, if (dnd) AirplaneMode.On else AirplaneMode.Off) }
         com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Boarding)
@@ -184,7 +184,7 @@ fun FocusFlightApp(
     }
     fun board(b: Booking) {
         com.focusflight.core.network.Membership.rollMonth()
-        if (!demo && !com.focusflight.core.network.Membership.canFlyNow()) { quotaPrompt = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Error); return }
+        if (!demo && com.focusflight.core.network.FeatureFlags.DAILY_LIMIT && !com.focusflight.core.network.Membership.canFlyNow()) { quotaPrompt = true; com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Error); return }
         when (prefs.airplaneMode) {
             AirplaneMode.On -> launch(b, true)
             AirplaneMode.Off -> launch(b, false)

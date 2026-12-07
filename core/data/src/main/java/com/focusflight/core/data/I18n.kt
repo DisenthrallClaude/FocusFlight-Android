@@ -105,6 +105,8 @@ object I18n {
         "Launch moon" to "开屏月球", "Liquid glass" to "液态玻璃", "Globe" to "首页地球", "Cabin window clouds" to "舷窗云海", "Map camera" to "地图相机刷新",
         "Cloud shadows" to "云影", "Contrails & nav lights" to "尾迹与航灯", "3D aircraft & city" to "3D 飞机与城市",
         "Follow" to "跟随", "North" to "北向", "Route" to "总览", "View" to "视角", "Map style" to "地图样式", "Aircraft" to "飞机", "Window" to "舷窗",
+        "PRIVATE MEMBERSHIP · BY INVITATION" to "私享会员 · 受邀开启", "Passenger" to "尊贵旅客", "Tap to open" to "轻点开启",
+        "unlimited flights" to "不限次数",
         "Heading up" to "机头朝上", "Tap a style" to "点选地图样式", "Pause" to "暂停", "Resume" to "继续", "Airplane mode" to "飞行模式", "Full screen" to "全屏",
         "Come back tomorrow" to "明天再来",
         "Create account" to "注册账号",

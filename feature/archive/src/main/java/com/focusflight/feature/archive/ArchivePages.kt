@@ -111,7 +111,7 @@ fun FlightDetailPage(id: Long, onBack: () -> Unit) {
         RouteMapCard(listOf(f), Modifier.fillMaxWidth().height(190.du))
         Spacer(Modifier.height(14.du))
         GlassGroup {
-            GroupRow(tx("Status"), value = f.status.name.lowercase().replaceFirstChar { it.uppercase() })
+            GroupRow(tx("Status"), value = tx(f.status.name.lowercase().replaceFirstChar { it.uppercase() }))
             GroupDivider(); GroupRow(tx("Date"), value = DayMath.fmt("EEE, MMM d, yyyy · HH:mm", f.startedAt))
             GroupDivider(); GroupRow(tx("Focus time"), value = "${f.focusedSeconds / 60} / ${com.focusflight.core.data.Geo.fmtDuration(f.plannedMinutes)}")
             GroupDivider(); GroupRow(tx("Distance"), value = formatDistance(f.distanceKm, prefs.settings.unit))
@@ -137,31 +137,46 @@ fun FlightDetailPage(id: Long, onBack: () -> Unit) {
 }
 
 
-/** Silver map card with the given routes (detail pages). */
+/**
+ * Route map card (flight detail / airports). Round 4: a live MapLibre vector map rendered at the panel's density
+ * (crisp at any zoom — the old card stretched a 1365-px world bitmap up to 14×), fitted to the routes, with the
+ * great-circle arcs and airports drawn on top from the map's own projection.
+ */
 @Composable
 fun RouteMapCard(flights: List<Flight>, modifier: Modifier) {
-    val map = rememberAsset("img/world_silver.png")
     val ds = LocalDesignScale.current
+    val controller = com.focusflight.feature.flight.map.rememberMapController()
+    val pts = remember(flights) { flights.flatMap { listOf(it.from.lat to it.from.lon, it.to.lat to it.to.lon) } }
+    val arcs = remember(flights) { flights.map { f -> (0..48).map { com.focusflight.core.data.Geo.interpolate(f.from.lat, f.from.lon, f.to.lat, f.to.lon, it / 48.0) } } }
+    val style = remember { com.focusflight.feature.flight.map.MapStyles.json(com.focusflight.feature.flight.map.MapLook.Graphite, buildings3d = false, labels = true, hillshade = true) }
+    val initial = remember(flights) {
+        if (pts.isEmpty()) com.focusflight.feature.flight.map.Cam(20.0, 100.0, 0.6)
+        else com.focusflight.feature.flight.map.Cam(pts.map { it.first }.average(), pts.map { it.second }.average(), 4.0)
+    }
+    val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(controller.ready, flights) {
+        if (!controller.ready) return@LaunchedEffect
+        if (pts.size >= 2) {
+            val all = arcs.flatten()
+            val spread = all.maxOf { it.first } - all.minOf { it.first } + all.maxOf { it.second } - all.minOf { it.second }
+            if (spread < 0.05) controller.move(initial.copy(zoom = 9.0)) else controller.fit(all, (42 * dens).toInt(), 1)
+        }
+    }
     GlassCard(modifier.clipToBounds(), padding = 0.du) {
-        Canvas(Modifier.fillMaxSize()) {
-            val u = ds * density
-            // zoom on the routes' bounding box
-            val pts = flights.flatMap { listOf(WorldMap.project(it.from.lat, it.from.lon), WorldMap.project(it.to.lat, it.to.lon)) }
-            val cx = if (pts.isEmpty()) WorldMap.WIDTH / 2 else pts.map { it.x }.average().toFloat()
-            val cy = if (pts.isEmpty()) WorldMap.EQUATOR else pts.map { it.y }.average().toFloat()
-            val spanDu = if (pts.size < 2) 120f else maxOf(12f, pts.maxOf { it.x } - pts.minOf { it.x }, (pts.maxOf { it.y } - pts.minOf { it.y }) * 1.6f)
-            val zoom = (size.width / u * 0.55f / spanDu).coerceIn(1f, 14f) * u
-            val ox = size.width / 2 - cx * zoom; val oy = size.height / 2 - cy * zoom
-            map?.let { drawImage(it, IntOffset.Zero, IntSize(it.width, it.height), IntOffset(ox.toInt(), oy.toInt()), IntSize((WorldMap.WIDTH * zoom).toInt(), (WorldMap.HEIGHT * zoom).toInt()), filterQuality = FilterQuality.High) }
-            for (f in flights) {
-                val a = WorldMap.project(f.from.lat, f.from.lon) * zoom + Offset(ox, oy)
-                val b = WorldMap.project(f.to.lat, f.to.lon) * zoom + Offset(ox, oy)
-                val mid = (a + b) / 2f
-                val c = Offset(mid.x, mid.y - (b - a).getDistance() * 0.3f)
-                val p = Path().apply { moveTo(a.x, a.y); quadraticTo(c.x, c.y, b.x, b.y) }
-                drawPath(p, Color.Black.copy(alpha = 0.55f), style = Stroke(4f * u, cap = StrokeCap.Round))
-                drawPath(p, Color.White, style = Stroke(1.6f * u, cap = StrokeCap.Round))
-                for (o in listOf(a, b)) { drawCircle(Color.Black, 4f * u, o); drawCircle(Color.White, 2.6f * u, o) }
+        Box(Modifier.fillMaxSize()) {
+            com.focusflight.feature.flight.map.FlightMap(controller, style, initial, Modifier.fillMaxSize(), gestures = false, attributionBottomDp = 4)
+            val tick = controller.cameraTick
+            Canvas(Modifier.fillMaxSize()) {
+                tick.hashCode()
+                val u = ds * density
+                for (arc in arcs) {
+                    val screen = arc.mapNotNull { controller.project(it.first, it.second) }
+                    if (screen.size < 2) continue
+                    val p = Path().apply { moveTo(screen[0].x, screen[0].y); screen.drop(1).forEach { lineTo(it.x, it.y) } }
+                    drawPath(p, Color.Black.copy(alpha = 0.55f), style = Stroke(4f * u, cap = StrokeCap.Round))
+                    drawPath(p, FFColors.BrassLight, style = Stroke(1.6f * u, cap = StrokeCap.Round))
+                    for (o in listOf(screen.first(), screen.last())) { drawCircle(Color.Black, 4f * u, o); drawCircle(Color.White, 2.6f * u, o) }
+                }
             }
         }
     }
@@ -457,7 +472,7 @@ private fun SettingsPage(onBack: () -> Unit, onMembership: () -> Unit = {}) {
         val member by com.focusflight.core.network.Membership.state.collectAsState()
         var updMsg by remember { mutableStateOf<String?>(null) }
         GlassGroup {
-            GroupRow(tx("Member card"), icon = FFIcons.Sparkle, value = if (member.isMember) tx("Member") else tx("Free") + " · " + tx("1 flight a day"), onClick = onMembership)
+            GroupRow(tx("Member card"), icon = FFIcons.Sparkle, value = if (member.isMember) tx("Member") else tx("Free") + " · " + if (com.focusflight.core.network.FeatureFlags.DAILY_LIMIT) tx("1 flight a day") else tx("unlimited flights"), onClick = onMembership)
             GroupDivider(); GroupRow(tx("Check for updates automatically"), icon = FFIcons.Clock, trailing = { FFSwitch(s.autoUpdate, { v -> set { it.copy(autoUpdate = v) } }) })
             GroupDivider(); GroupRow(tx("Check for updates"), icon = FFIcons.Takeoff, value = updMsg, onClick = {
                 updMsg = tx("Checking…")

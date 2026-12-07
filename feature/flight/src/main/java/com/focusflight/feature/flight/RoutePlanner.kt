@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,7 +104,7 @@ private const val MAX_MIN = 720
  * Shuffle picks a random reachable airport, search finds any airport by IATA / city / name.
  */
 @Composable
-fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -> Unit, initialMinutes: Int = 30, autopilot: Boolean = false) {
+fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -> Unit, initialMinutes: Int = 30, autopilot: Boolean = false, initialDest: Airport? = null) {
     val graph = LocalAppGraph.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -119,7 +120,7 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
         }.take(14)
     } }
     var selected by remember { mutableStateOf<Airport?>(null) }
-    var pinned by remember { mutableStateOf<Pair<Airport, Double>?>(null) } // from search / shuffle
+    var pinned by remember { mutableStateOf<Pair<Airport, Double>?>(initialDest?.let { it to Geo.distanceKm(origin.lat, origin.lon, it.lat, it.lon) }) } // from search / shuffle / debug
     var searching by remember { mutableStateOf(false) }
     val list = remember(candidates, pinned) { (listOfNotNull(pinned) + candidates).distinctBy { it.first.iata } }
     LaunchedEffect(list) { if (selected == null || list.none { it.first.iata == selected?.iata }) selected = list.firstOrNull()?.first }
@@ -149,12 +150,46 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
         val centerYFrac = 218.5f / 667f
         FlightMap(
             controller, MapStyles.json(MapLook.Graphite, labels = false), Cam(origin.lat, origin.lon, zoomFor(targetKm)),
-            gestures = false,
+            gestures = true, // round 4: pinch / pan after the auto framing
             onReady = { c -> c.setRings(origin.lat, origin.lon, listOf(targetKm, targetKm * 0.58, targetKm * 0.31)) },
         )
         // keep camera/rings in sync with the ruler; the map centre is offset so the origin sits at y = 218.5 du
+        // round 4: auto framing — once a destination is chosen the camera glides to show both airports and the whole
+        // great-circle route inside the free area above the cards (margins kept); long hauls zoom out and pan across,
+        // antimeridian-safe. Rings follow the ruler; manual pinch / pan is allowed until the next selection.
+        val wDp = constraints.maxWidth / dens; val hDp = constraints.maxHeight / dens
+        val freeTop = 78f * ds; val freeBottom = hDp * 0.50f; val side = 44f * ds
+        fun frameCam(a: Airport, b: Airport): Cam {
+            val pts = (0..48).map { Geo.interpolate(a.lat, a.lon, b.lat, b.lon, it / 48.0) }
+            var prev = pts[0].second
+            val lons = pts.map { var l = it.second; while (l - prev > 180) l -= 360; while (l - prev < -180) l += 360; prev = l; l }
+            fun my(la: Double) = ln(kotlin.math.tan(Math.PI / 4 + Math.toRadians(la.coerceIn(-84.0, 84.0)) / 2))
+            val ys = pts.map { my(it.first) }
+            val x0 = lons.min(); val x1 = lons.max(); val y0 = ys.min(); val y1 = ys.max()
+            val spanX = ((x1 - x0) / 360.0 * 512.0).coerceAtLeast(1e-6)
+            val spanY = ((y1 - y0) / (2 * Math.PI) * 512.0).coerceAtLeast(1e-6)
+            val availW = (wDp - 2 * side).toDouble(); val availH = (freeBottom - freeTop - 2 * 28f * ds).toDouble()
+            val z = (ln(minOf(availW / spanX, availH / spanY)) / ln(2.0)).coerceIn(1.2, 9.5)
+            val cx = (x0 + x1) / 2; val cyM = (y0 + y1) / 2
+            // the free area's centre sits above the screen centre: move the camera target south by that many dp
+            val dyDp = hDp / 2 - (freeTop + freeBottom) / 2
+            val ty = cyM - dyDp / (512.0 * Math.pow(2.0, z)) * 2 * Math.PI
+            val lat = Math.toDegrees(2 * kotlin.math.atan(kotlin.math.exp(ty)) - Math.PI / 2)
+            val lon = ((cx + 540.0) % 360.0) - 180.0
+            return Cam(lat, lon, z)
+        }
+        var userMoved by remember { mutableStateOf(false) }
+        DisposableEffect(controller) { controller.onUserGesture = { userMoved = true }; onDispose { controller.onUserGesture = null } }
+        LaunchedEffect(selected?.iata, controller.ready) {
+            val d = selected ?: return@LaunchedEffect
+            if (!controller.ready) return@LaunchedEffect
+            userMoved = false
+            controller.animate(frameCam(origin, d), 900)
+        }
         LaunchedEffect(ringKm, controller.ready) {
             if (!controller.ready) return@LaunchedEffect
+            controller.setRings(origin.lat, origin.lon, listOf(ringKm.toDouble(), ringKm * 0.58, ringKm * 0.31))
+            if (selected != null || userMoved) return@LaunchedEffect
             val z = zoomFor(ringKm.toDouble())
             val mpp = 78_271.517 * kotlin.math.cos(Math.toRadians(origin.lat)) / Math.pow(2.0, z) // m per dp
             val offsetDp = (0.5f - centerYFrac) * constraints.maxHeight / dens
@@ -170,10 +205,12 @@ fun RoutePlannerScreen(origin: Airport, onBack: () -> Unit, onStart: (Booking) -
             val o = controller.project(origin.lat, origin.lon) ?: Offset(size.width / 2, size.height * centerYFrac)
             val s = selected
             if (s != null) {
-                val p = controller.project(s.lat, s.lon)
-                if (p != null) {
-                    drawLine(Color.Black.copy(alpha = 0.35f), o, p, 6f * density, StrokeCap.Round)
-                    drawLine(Brush.linearGradient(listOf(Color.White, Color(0xFFD8D8DB)), o, p), o, p, 2.6f * density, StrokeCap.Round)
+                // the real great-circle route, projected point by point (curves on long hauls)
+                val sp = (0..40).mapNotNull { i -> val g = Geo.interpolate(origin.lat, origin.lon, s.lat, s.lon, i / 40.0); controller.project(g.first, g.second) }
+                if (sp.size >= 2 && sp.zipWithNext().all { (q, r) -> (r - q).getDistance() < size.width * 0.8f }) {
+                    val path = androidx.compose.ui.graphics.Path().apply { moveTo(sp[0].x, sp[0].y); sp.drop(1).forEach { lineTo(it.x, it.y) } }
+                    drawPath(path, Color.Black.copy(alpha = 0.35f), style = androidx.compose.ui.graphics.drawscope.Stroke(6f * density, cap = StrokeCap.Round))
+                    drawPath(path, Brush.linearGradient(listOf(Color.White, Color(0xFFD8D8DB)), sp.first(), sp.last()), style = androidx.compose.ui.graphics.drawscope.Stroke(2.6f * density, cap = StrokeCap.Round))
                 }
             }
             // origin pin

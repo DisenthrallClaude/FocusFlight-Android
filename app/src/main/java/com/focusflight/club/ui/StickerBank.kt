@@ -30,6 +30,8 @@ class StickerImage(
     val bounce: Float,
     val spin: Float,
     val scale: Float,
+    /** Stickers sharing a group (e.g. two near-identical star badges) never appear in the same plume. */
+    val group: String? = null,
 )
 
 object StickerBank {
@@ -39,6 +41,13 @@ object StickerBank {
     @Volatile private var cache: List<StickerImage>? = null
 
     fun loaded(): List<StickerImage>? = cache
+
+    /** Number of stickers on screen at once: every ungrouped image + one per group. */
+    fun slots(bank: List<StickerImage>): Int = bank.count { it.group == null } + bank.mapNotNull { it.group }.distinct().size
+
+    /** One plume's set: all ungrouped images plus one random member of each group, shuffled into random slots. */
+    fun pick(bank: List<StickerImage>, rnd: kotlin.random.Random): List<StickerImage> =
+        (bank.filter { it.group == null } + bank.filter { it.group != null }.groupBy { it.group }.values.map { it.random(rnd) }).shuffled(rnd)
 
     /** Decodes every sticker image once (call off the main thread). */
     fun load(context: Context): List<StickerImage> {
@@ -68,6 +77,7 @@ object StickerBank {
                 bounce = f("bounce", 0.35f + 0.3f * (1f - cov)),
                 spin = f("spin", (1.6f - 0.25f * (aspect - 1f)).coerceIn(0.6f, 1.8f)),
                 scale = f("scale", (1f + 0.35f * (0.7f - cov)).coerceIn(0.85f, 1.25f)),
+                group = js?.optString("group")?.takeIf { it.isNotBlank() },
             )
         }
         cache = out

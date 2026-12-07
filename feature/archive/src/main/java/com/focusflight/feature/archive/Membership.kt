@@ -203,7 +203,7 @@ fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit,
                 val up = launch { lift.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 420f)) }
                 delay(240)
                 // 2) break the seal, the flap swings open on a spring
-                haptics.pop(); FFAudio.play(Sfx.Stamp, 0.6f, 1.25f)
+                haptics.pop(); FFAudio.play(Sfx.SeatbeltClick, 0.8f, 1.1f) // brass clasp unlatches
                 seal.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
                 FFAudio.play(Sfx.LetterOpen)
                 flap.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 170f))
@@ -226,122 +226,119 @@ fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit,
                 .shadow(16.dp, RoundedCornerShape(14.du)).clip(RoundedCornerShape(14.du)),
         ) { MemberCardFace(state, Offset(tilt.x, tilt.y), compact = true) }
         Canvas(Modifier.fillMaxSize()) { drawEnvelope(flap.value, seal.value, breathe) }
-        // address block
-        Column(Modifier.padding(start = 24.du, bottom = 22.du).align(Alignment.BottomStart).fillMaxWidth(0.62f).graphicsLayer { alpha = 1f - card.value }) {
-            Text(tx("BY AIR MAIL · PAR AVION"), style = FFType.label(7.6.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.18.em), color = FFColors.OceanLight)
-            Spacer(Modifier.height(6.du))
-            Text(tx("To the passenger in seat"), style = FFType.label(9.dsp), color = Color(0xFF6B6255))
-            Text(state.username ?: tx("Guest"), style = FFType.display(20.dsp), color = Color(0xFF2A2621))
-            Spacer(Modifier.height(4.du))
+        // invitation lockup: brand in Limelight foil, letterspaced subtitle, member line (global fonts)
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 26.du, start = 28.du, end = 28.du).fillMaxWidth().graphicsLayer { alpha = 1f - card.value },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Focus Flight", style = FFType.brand(24.dsp).copy(brush = Brush.linearGradient(listOf(Color(0xFFB8913F), Color(0xFFF3E2B0), Color(0xFFC9A45C)))), maxLines = 1)
+            Spacer(Modifier.height(5.du))
+            Text(tx("PRIVATE MEMBERSHIP · BY INVITATION"), style = FFType.label(7.6.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.22.em), color = Color(0xFFD9C79C), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.du))
             Text(
-                if (state.isMember) tx("Member · unlimited flights") else tx("Free plan") + " · " + (if (state.canFly) tx("today's flight is ready") else tx("next flight tomorrow")),
-                style = FFType.label(9.5.dsp, FontWeight.Medium), color = Color(0xFF574E42),
+                (state.username ?: tx("Passenger")) + "  ·  " + if (state.isMember) tx("Member · unlimited flights") else tx("Free plan") + " · " + (if (!com.focusflight.core.network.FeatureFlags.DAILY_LIMIT) tx("unlimited flights") else if (state.canFly) tx("today's flight is ready") else tx("next flight tomorrow")),
+                style = FFType.label(9.dsp, FontWeight.Medium), color = Color(0xFFB9C2D3), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(10.du))
-            Text(tx("Tap to break the seal"), style = FFType.label(8.5.dsp, FontWeight.SemiBold), color = Wax.copy(alpha = 0.85f))
+            Spacer(Modifier.height(7.du))
+            Text(tx("Tap to open"), style = FFType.label(8.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.12.em), color = FFColors.BrassLight.copy(alpha = 0.85f))
         }
         w.hashCode()
     }
+}
+
+/**
+ * Round 4 · business-class invitation envelope: deep navy stock with a fine embossed twill, a hot-foil brass hairline
+ * frame, a brass clasp medallion with the Focus Flight four-point star, and a brass-foil lined flap.
+ */
+private val Navy = Color(0xFF14223B)
+private val NavyDeep = Color(0xFF0A1324)
+private val Foil = listOf(Color(0xFF8C6A2F), Color(0xFFE9D19A), Color(0xFFB8913F), Color(0xFFF3E2B0), Color(0xFF9A7634))
+
+private fun foilBrush(x0: Float, y0: Float, x1: Float, y1: Float) = Brush.linearGradient(Foil, Offset(x0, y0), Offset(x1, y1))
+
+private fun DrawScope.drawStar4(c: Offset, r: Float, brush: Brush, alpha: Float = 1f) {
+    val p = Path().apply {
+        moveTo(c.x, c.y - r); quadraticBezierTo(c.x + r * 0.13f, c.y - r * 0.13f, c.x + r, c.y)
+        quadraticBezierTo(c.x + r * 0.13f, c.y + r * 0.13f, c.x, c.y + r); quadraticBezierTo(c.x - r * 0.13f, c.y + r * 0.13f, c.x - r, c.y)
+        quadraticBezierTo(c.x - r * 0.13f, c.y - r * 0.13f, c.x, c.y - r); close()
+    }
+    drawPath(p, brush, alpha = alpha)
 }
 
 private fun DrawScope.drawEnvelope(flapOpen: Float, seal: Float, breathe: Float) {
     val w = size.width; val h = size.height
     val r = CornerRadius(10.dp.toPx())
     val body = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, w, h, r)) }
-    // shadow under the envelope
-    drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(6f, 14f), Size(w - 12f, h - 4f), r)
+    drawRoundRect(Color.Black.copy(alpha = 0.5f), Offset(6f, 14f), Size(w - 12f, h - 4f), r)
     clipPath(body) {
-        paperFill(Ivory, 0.32f)
-        // gentle top light + vignette = a sheet lit from above
-        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent, Color(0x33000000))))
-        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x2A2D2010)), Offset(w * 0.5f, h * 0.45f), w * 0.75f))
-        // airmail border: brass / ocean chevrons
-        val band = 7.dp.toPx()
-        val step = 18.dp.toPx()
+        drawRect(Brush.linearGradient(listOf(Color(0xFF1B2D4D), Navy, NavyDeep), Offset(0f, 0f), Offset(w, h)))
+        // embossed twill: hairline pairs (lit edge + shadow edge) at 45°, very low contrast
+        val step = 3.2.dp.toPx()
         var x = -h
-        var i = 0
-        while (x < w + h) {
-            val c = if (i % 2 == 0) FFColors.BrassDeep.copy(alpha = 0.85f) else FFColors.Ocean.copy(alpha = 0.85f)
-            val p = Path().apply { moveTo(x, 0f); lineTo(x + step * 0.5f, 0f); lineTo(x + step * 0.5f + band, band); lineTo(x + band, band); close() }
-            drawPath(p, c)
-            val q = Path().apply { moveTo(x, h); lineTo(x + step * 0.5f, h); lineTo(x + step * 0.5f + band, h - band); lineTo(x + band, h - band); close() }
-            drawPath(q, c)
-            x += step * 0.5f; i++
+        while (x < w) {
+            drawLine(Color.White.copy(alpha = 0.035f), Offset(x, h), Offset(x + h, 0f), 0.7f)
+            drawLine(Color.Black.copy(alpha = 0.09f), Offset(x + 1.1f, h), Offset(x + h + 1.1f, 0f), 0.7f)
+            x += step
         }
-        // back seams (diagonals from the corners) — the envelope's construction
-        val seam = Color(0x22000000)
-        drawLine(seam, Offset(0f, h), Offset(w * 0.5f, h * 0.56f), 1.2f)
-        drawLine(seam, Offset(w, h), Offset(w * 0.5f, h * 0.56f), 1.2f)
-        // stamp (perforated) top right
-        val sw = 46.dp.toPx(); val sh = 56.dp.toPx(); val sx = w - sw - 20.dp.toPx(); val sy = 20.dp.toPx()
-        drawRect(Color.White.copy(alpha = 0.9f), Offset(sx, sy), Size(sw, sh))
-        var px = sx; while (px <= sx + sw) { drawCircle(Ivory, 2.2f, Offset(px, sy)); drawCircle(Ivory, 2.2f, Offset(px, sy + sh)); px += 6f }
-        var py = sy; while (py <= sy + sh) { drawCircle(Ivory, 2.2f, Offset(sx, py)); drawCircle(Ivory, 2.2f, Offset(sx + sw, py)); py += 6f }
-        drawRect(Brush.verticalGradient(listOf(FFColors.Ocean, Color(0xFF0C1A2B))), Offset(sx + 5f, sy + 5f), Size(sw - 10f, sh - 10f))
-        drawCircle(FFColors.Brass.copy(alpha = 0.9f), sw * 0.16f, Offset(sx + sw * 0.62f, sy + sh * 0.34f))
-        val plane = Path().apply {
-            val cx = sx + sw * 0.42f; val cy = sy + sh * 0.62f; val s = sw * 0.3f
-            moveTo(cx - s, cy + s * 0.15f); lineTo(cx + s, cy - s * 0.35f); lineTo(cx - s * 0.2f, cy + s * 0.3f); close()
-        }
-        drawPath(plane, Color.White.copy(alpha = 0.85f))
-        // postmark: two rings + wavy cancellation lines crossing the stamp
-        val pc = Offset(sx - 6.dp.toPx(), sy + sh * 0.55f)
-        val ink = Color(0x553A3530)
-        drawCircle(ink, 26.dp.toPx(), pc, style = Stroke(1.4f))
-        drawCircle(ink, 19.dp.toPx(), pc, style = Stroke(1f))
-        for (k in 0..3) {
-            val wy = sy + sh * 0.3f + k * 7.dp.toPx()
-            val wp = Path(); var xx = pc.x + 20.dp.toPx(); wp.moveTo(xx, wy)
-            while (xx < sx + sw + 8f) { wp.lineTo(xx, wy + sin(xx / 9f + breathe * 0.4f) * 2.2f); xx += 3f }
-            drawPath(wp, ink, style = Stroke(1.2f))
-        }
+        // paper formation (cloudy fibres) lifted out of the navy
+        val t = PaperTexture.get()
+        var yy = 0f
+        while (yy < h) { var xx = 0f; while (xx < w) { drawImage(t, dstOffset = androidx.compose.ui.unit.IntOffset(xx.toInt(), yy.toInt()), dstSize = IntSize(t.width, t.height), alpha = 0.10f, blendMode = BlendMode.Overlay); xx += t.width }; yy += t.height }
+        // soft top light and edge vignette
+        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent, Color(0x40000000))))
+        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x55000000)), Offset(w * 0.5f, h * 0.45f), w * 0.78f))
+        // hot-foil frame: double hairline with mitred corner ornaments
+        val i1 = 9.dp.toPx(); val i2 = 12.dp.toPx()
+        val fb = foilBrush(0f, 0f, w, h)
+        drawRoundRect(fb, Offset(i1, i1), Size(w - 2 * i1, h - 2 * i1), CornerRadius(6.dp.toPx()), style = Stroke(1.1f))
+        drawRoundRect(fb, Offset(i2, i2), Size(w - 2 * i2, h - 2 * i2), CornerRadius(4.dp.toPx()), style = Stroke(0.6f), alpha = 0.8f)
+        for ((cx, cy) in listOf(i2 to i2, w - i2 to i2, i2 to h - i2, w - i2 to h - i2)) drawStar4(Offset(cx, cy), 4.5.dp.toPx(), fb)
+        // back seams (diagonals) in foil, barely there
+        drawLine(Color(0x33E9D19A), Offset(i2, h - i2), Offset(w * 0.5f, h * 0.58f), 0.8f)
+        drawLine(Color(0x33E9D19A), Offset(w - i2, h - i2), Offset(w * 0.5f, h * 0.58f), 0.8f)
+        // a slow foil glint travelling across the sheet
+        val gx = w * (breathe * 1.4f - 0.2f)
+        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0x14F3E2B0), Color.Transparent), Offset(gx - w * 0.2f, 0f), Offset(gx + w * 0.2f, h)), blendMode = BlendMode.Plus)
     }
-    // flap (folds open around the top edge: projected height shrinks, then flips to show the inside)
+    // flap: folds open around the top edge, then shows its brass-foil lining
     val flapH = h * 0.56f
     val k = cos(flapOpen * PI).toFloat() // 1 closed … -1 open
     val tip = flapH * k
     val flap = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.5f, tip); close() }
     if (k > 0f) {
-        drawPath(flap, Brush.verticalGradient(listOf(IvoryShade, Ivory), 0f, tip.coerceAtLeast(1f)))
-        clipPath(flap) { paperFill(Color.Transparent, 0.35f) }
-        drawPath(flap, Color(0x22000000), style = Stroke(1.2f))
-        // flap's soft shadow onto the body
-        drawPath(Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.5f, tip + 6f); close() }, Color(0x14000000))
+        // flap shadow onto the body, then the flap itself (slightly lighter navy, lit from above)
+        drawPath(Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.5f, tip + 8f); close() }, Color(0x33000000))
+        drawPath(flap, Brush.verticalGradient(listOf(Color(0xFF223658), Color(0xFF17284A)), 0f, tip.coerceAtLeast(1f)))
+        clipPath(flap) {
+            val step = 3.2.dp.toPx(); var x = -h
+            while (x < w) { drawLine(Color.White.copy(alpha = 0.03f), Offset(x, h), Offset(x + h, 0f), 0.7f); x += step }
+        }
+        // foil hairline along the flap edges
+        drawPath(Path().apply { moveTo(10.dp.toPx(), 0f); lineTo(w * 0.5f, tip - 2f); lineTo(w - 10.dp.toPx(), 0f) }, foilBrush(0f, 0f, w, tip), style = Stroke(1.1f))
     } else {
-        // open: the lining (darker, ocean-tinted) above the envelope
-        drawPath(flap, Brush.verticalGradient(listOf(Color(0xFF233A52), Color(0xFF15263A)), tip, 0f))
+        // open: brass-foil lining with a fine diagonal pattern
+        drawPath(flap, Brush.verticalGradient(listOf(Color(0xFF6E5427), Color(0xFF2A2112)), tip, 0f))
+        clipPath(flap) {
+            var x = -w; val st = 7.dp.toPx()
+            while (x < w * 2) { drawLine(Color(0x44F3E2B0), Offset(x, 0f), Offset(x + w * 0.4f, tip), 0.6f); x += st }
+        }
     }
-    // wax seal at the flap tip
+    // brass clasp medallion at the flap tip: a minted coin with the four-point star; on opening it lifts and fades
     if (seal < 1f && k > 0f) {
-        val c = Offset(w * 0.5f, tip - 4f)
-        val rad = 24.dp.toPx() * (1f + 0.25f * seal)
+        val c = Offset(w * 0.5f, tip - 2f + seal * -10f)
+        val rad = 21.dp.toPx() * (1f + 0.12f * seal)
         val a = 1f - seal
-        // irregular wax blob
-        val blob = Path()
-        for (i in 0..36) {
-            val t = i / 36f * 2 * PI
-            val rr = rad * (1f + 0.07f * sin(t * 5 + 1.3).toFloat() + 0.04f * sin(t * 11).toFloat())
-            val pt = Offset(c.x + cos(t).toFloat() * rr, c.y + sin(t).toFloat() * rr)
-            if (i == 0) blob.moveTo(pt.x, pt.y) else blob.lineTo(pt.x, pt.y)
+        drawCircle(Color.Black.copy(alpha = 0.45f * a), rad, c + Offset(1.5f, 4f))
+        drawCircle(foilBrush(c.x - rad, c.y - rad, c.x + rad, c.y + rad), rad, c, alpha = a)
+        drawCircle(Brush.radialGradient(listOf(Color(0xFF243A60), Color(0xFF0C1630)), c, rad * 0.8f), rad * 0.78f, c, alpha = a)
+        drawCircle(foilBrush(c.x + rad, c.y - rad, c.x - rad, c.y + rad), rad * 0.78f, c, style = Stroke(1.4f), alpha = a)
+        // reeded rim
+        for (i in 0 until 40) {
+            val ang = i / 40f * 2 * PI.toFloat()
+            drawLine(Color(0x55000000).copy(alpha = 0.33f * a), c + Offset(cos(ang) * rad * 0.86f, sin(ang) * rad * 0.86f), c + Offset(cos(ang) * rad * 0.98f, sin(ang) * rad * 0.98f), 0.8f)
         }
-        blob.close()
-        drawPath(blob, Color.Black.copy(alpha = 0.28f * a), style = Stroke(5f))
-        drawPath(blob, Brush.radialGradient(listOf(WaxLight, Wax, Color(0xFF3E0C0E)), c + Offset(-rad * 0.3f, -rad * 0.35f), rad * 1.4f), alpha = a)
-        // pressed die: inner ring + wing emblem, lit from top-left
-        drawCircle(Color(0xFF4A0F11).copy(alpha = a), rad * 0.66f, c, style = Stroke(2.2f))
-        drawCircle(Color(0xFFC45A4E).copy(alpha = 0.6f * a), rad * 0.66f, c + Offset(-0.8f, -0.8f), style = Stroke(0.8f))
-        val wing = Path().apply {
-            moveTo(c.x - rad * 0.42f, c.y + rad * 0.08f); lineTo(c.x + rad * 0.44f, c.y - rad * 0.2f)
-            lineTo(c.x + rad * 0.05f, c.y + rad * 0.06f); lineTo(c.x + rad * 0.2f, c.y + rad * 0.3f); lineTo(c.x - rad * 0.1f, c.y + rad * 0.1f); close()
-        }
-        drawPath(wing, Color(0xFF3E0C0E).copy(alpha = a))
-        translate(-0.8f, -0.8f) { drawPath(wing, Color(0xFFC45A4E).copy(alpha = 0.45f * a), style = Stroke(0.8f)) }
-        drawCircle(Color.White.copy(alpha = 0.32f * a), rad * 0.18f, c + Offset(-rad * 0.42f, -rad * 0.45f))
-        // crack lines as it breaks
-        if (seal > 0.05f) for (j in 0..4) {
-            val ang = j * 1.26f + 0.4f
-            drawLine(Color(0xFF240607).copy(alpha = a), c, c + Offset(cos(ang) * rad * seal * 1.2f, sin(ang) * rad * seal * 1.2f), 1.6f)
-        }
+        drawStar4(c, rad * 0.52f, Brush.linearGradient(listOf(Color(0xFFF6EBCB), Color(0xFFC9A45C)), c - Offset(rad, rad), c + Offset(rad, rad)), a)
+        drawCircle(Color.White.copy(alpha = 0.35f * a), rad * 0.16f, c + Offset(-rad * 0.45f, -rad * 0.5f))
     }
 }
 
@@ -415,7 +412,7 @@ fun MembershipPage(onBack: () -> Unit) {
     LaunchedEffect(Unit) { enter.animateTo(1f, spring(0.72f, 140f)); Membership.refresh() }
     LaunchedEffect(toast) { if (toast != null) { delay(2600); toast = null } }
     Box(Modifier.fillMaxSize()) {
-        DetailPage(title = tx("Membership"), onBack = onBack, subtitle = if (st.isMember) tx("Unlimited flights") else tx("Free plan · 1 flight a day")) {
+        DetailPage(title = tx("Membership"), onBack = onBack, subtitle = if (st.isMember || !com.focusflight.core.network.FeatureFlags.DAILY_LIMIT) tx("Unlimited flights") else tx("Free plan · 1 flight a day")) {
             Box(
                 Modifier.fillMaxWidth().aspectRatio(1.586f)
                     .graphicsLayer {
@@ -427,8 +424,8 @@ fun MembershipPage(onBack: () -> Unit) {
                     .clip(RoundedCornerShape(16.du)),
             ) { MemberCardFace(st, Offset(tilt.x, tilt.y)) }
             Spacer(Modifier.height(18.du))
-            // quota meter
-            if (!st.isMember) {
+            // quota meter (only while the daily limit flag is on)
+            if (!st.isMember && com.focusflight.core.network.FeatureFlags.DAILY_LIMIT) {
                 Column(Modifier.fillMaxWidth().glass(corner = 16.du, tint = Color(0xFF1C1C1F), alpha = 0.95f).padding(16.du)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(tx("Today"), style = FFType.label(12.dsp, FontWeight.SemiBold), color = Color.White, modifier = Modifier.weight(1f))

@@ -106,17 +106,21 @@ if tap_text "p11-look-Satellite" 8; then sleep 6; snap r14f_p11_satellite; fi
 if tap_text "p11-follow" 8; then sleep 4; snap r14g_p11_follow; fi
 if tap_text "p11-window" 8; then sleep 3; snap r14h_p11_window_switch; fi
 if tap_text "p11-aircraft" 8; then sleep 2; fi
-# daily limit: one flight today → back home and try again → quota sheet
-# end today's flight early (Pause → End Flight → confirm), then try a second flight the same day
+# round 4: daily limit is OFF for this release (FeatureFlags.DAILY_LIMIT=false) — step 1: two flights in a row are
+# never blocked; step 2 (below, debug launch extra dailyLimit=true): the quota sheet still renders correctly
 tap_text "Pause" 8; sleep 2; snap r14a_paused
 if tap_text "End Flight" 8; then sleep 1.5; tap_text "Tap again to end the flight" 6; sleep 6; fi
 if tap_text "Done" 10; then sleep 3; fi
 snap r14b_ended
-snap r14c_home
 tap_text "Start focus flight" 10; sleep 6; tap_text "Start Focus Flight" 10; sleep 4; tap_text "Check in" 10; sleep 3
 sleep 2; TXY=$(wait_for "tear-line" 8); TY=$(echo $TXY | cut -d' ' -f2); [ -n "$TY" ] && adb shell input swipe 70 $TY 1050 $TY 1600
-wait_for "Continue" 14 >/dev/null; sleep 1; tap_text "Continue" 6; sleep 2; tap_text "Board" 8; sleep 3; snap r15_quota
-if wait_for "quota-sheet" 6 >/dev/null; then echo "REAL-FLOW: QUOTA PASS daily-limit sheet shown" | tee -a shots/real/log.txt; else echo "REAL-FLOW: QUOTA FAIL" | tee -a shots/real/log.txt; fi
+wait_for "Continue" 14 >/dev/null; sleep 1; tap_text "Continue" 6; sleep 2; tap_text "Board" 8; sleep 2
+tap_text "Not this time" 4 || true
+sleep 3; snap r15_second_flight
+if wait_for "quota-sheet" 4 >/dev/null; then echo "REAL-FLOW: LIMIT-OFF FAIL quota sheet shown with the flag off" | tee -a shots/real/log.txt
+elif wait_for "p11-time-remaining" 30 >/dev/null || wait_for "Pause" 6 >/dev/null; then echo "REAL-FLOW: LIMIT-OFF PASS second flight boarded" | tee -a shots/real/log.txt
+else echo "REAL-FLOW: LIMIT-OFF UNKNOWN (no quota sheet, P11 not confirmed)" | tee -a shots/real/log.txt; fi
+snap r16_second_flight_p11
 adb logcat -d -s FFTAP:I > shots/real/fftap.txt 2>&1
 kill -INT $RREC 2>/dev/null; sleep 3; timeout 60 adb pull /sdcard/real.mp4 shots/real/real.mp4 || true
 
@@ -182,6 +186,9 @@ shot "letter:0" "extra/letter_0" 4
 shot "letter:1" "extra/letter_1" 4
 shot "letter:2" "extra/letter_2" 4
 shot "letter:3" "extra/letter_3" 4
+shot "route:KWE:CAN" "extra/route_short" 12
+shot "route:PEK:LHR" "extra/route_intercontinental" 12
+shot "route:SFO:HND" "extra/route_pacific" 12
 shot "settings" "extra/settings" 6
 adb shell input swipe 540 1900 540 700 600; sleep 1.5; adb exec-out screencap -p > shots/extra/settings_2.png
 adb shell input swipe 540 1900 540 700 600; sleep 1.5; adb exec-out screencap -p > shots/extra/settings_3.png
@@ -193,10 +200,15 @@ shot "seat:First:1E" "extra/seat_first" 5
 shot "archive" "extra/archive_letter" 6
 shot "member" "extra/member_card" 6
 shot "quota" "extra/quota" 4
+# daily-limit flag forced on (debug only): board twice → the quota sheet
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity --ez dailyLimit true --es shot quota >/dev/null; sleep 4; adb exec-out screencap -p > shots/extra/quota_flag_on.png
 for g in 0 1 2 3 4; do shot "globe:$g" "extra/globe_$g" 9; done
+shot "globe:0:0.75" "extra/globe_zoom_min" 9
+shot "globe:0:2.6" "extra/globe_zoom_max" 9
 shot "map:Satellite" "extra/map_satellite" 14
 shot "map:Streets" "extra/map_streets" 14
 shot "map:Graphite" "extra/map_graphite" 14
+source ci/log_shots.sh
 adb shell am force-stop $PKG
 timeout 60 adb logcat -d > shots/logcat.txt
 timeout 30 adb shell dumpsys gfxinfo $PKG > shots/gfxinfo.txt || true
