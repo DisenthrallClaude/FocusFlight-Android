@@ -180,7 +180,7 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
                 }
                 feed *= Math.pow(0.08, dt.toDouble()).toFloat()
                 // screenshot of the vortex: hold the frame ~0.28 s into the swallow
-                if (freeze != null && freeze < 0f && vortexAt != 0L && t - vortexAt > 280_000_000L) return@withFrameNanos
+                if (freeze != null) return@withFrameNanos   // screenshots: the sticker field is pre-simulated below
                 stepStickers(stickers, motes, dt, landed && !leaving, W, H, CY1, R1, sx, onEnter = { feed += it })
             }
         }
@@ -204,11 +204,21 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
             }
         }
         // screenshot of the vortex: plume first, then swallow it, freeze mid-way
+        // Screenshots: simulate the sticker field at a fixed 60 Hz step instead of waiting on the (very slow,
+        // software-rendered) CI frame clock, so the open state shows the settled plume and the vortex is caught
+        // ~0.28 s into the swallow — exactly what a phone shows at those moments.
         LaunchedEffect(freeze) {
-            if (freeze != null && freeze >= 0.97f) launchPlume(stickers, W, CY1, sx)
+            val step = 1f / 60f
+            if (freeze != null && freeze >= 0.97f) {
+                launchPlume(stickers, W, CY1, sx)
+                repeat(150) { stepStickers(stickers, motes, step, true, W, H, CY1, R1, sx, onEnter = { }) }
+            }
             if (freeze != null && freeze < 0f) {
-                p.snapTo(1f); landed = true; launchPlume(stickers, W, CY1, sx); delay(2200)
-                p.snapTo(0.55f); landed = false; leaving = true; startVortex(stickers, W, H); vortexAt = frame
+                p.snapTo(1f); landed = true; launchPlume(stickers, W, CY1, sx)
+                repeat(150) { stepStickers(stickers, motes, step, true, W, H, CY1, R1, sx, onEnter = { }) }
+                p.snapTo(0.55f); landed = false; leaving = true; startVortex(stickers, W, H)
+                repeat(17) { stepStickers(stickers, motes, step, false, W, H, CY1, R1, sx, onEnter = { feed += it }) }
+                vortexAt = frame
             }
         }
         LaunchedEffect(autopilot) {
