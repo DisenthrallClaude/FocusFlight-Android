@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.em
 import com.focusflight.core.data.ActiveFlight
 import com.focusflight.core.data.Booking
 import com.focusflight.core.designsystem.FFColors
+import com.focusflight.core.designsystem.tapProbe
 import com.focusflight.core.designsystem.FFIcons
 import com.focusflight.core.designsystem.FFType
 import com.focusflight.core.designsystem.LocalDesignScale
@@ -378,7 +379,7 @@ internal fun BoxScope.InFlightChrome(
         verticalAlignment = Alignment.Bottom,
     ) {
         Column {
-            Text(tx("Time Remaining"), style = FFType.label(13.5.dsp), color = Color(0xFFB4B4B8))
+            Text(tx("Time Remaining"), style = FFType.label(13.5.dsp), color = Color(0xFFB4B4B8), modifier = Modifier.tapProbe("p11-time-remaining"))
             Spacer(Modifier.height(4.du))
             Text(buildAnnotatedString {
                 if (remainMs < 60_000) {

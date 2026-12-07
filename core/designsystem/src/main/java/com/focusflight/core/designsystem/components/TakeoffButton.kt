@@ -35,6 +35,7 @@ import com.focusflight.core.designsystem.liquidGlassSurface
 import com.focusflight.core.designsystem.liquidLens
 import com.focusflight.core.designsystem.du
 import com.focusflight.core.designsystem.rememberHaptics
+import com.focusflight.core.designsystem.tapProbe
 
 /** Round milky liquid-glass "Start Focus Flight" control (P1, bottom-right). */
 @Composable
@@ -58,6 +59,7 @@ fun TakeoffButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(53.7.du)
+            .tapProbe("Start focus flight")
             .graphicsLayer { val k = 1f - 0.06f * p; scaleX = k; scaleY = k }
             .shadow((20 - 12 * p).dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
             .liquidLens(lp, 0.8f)

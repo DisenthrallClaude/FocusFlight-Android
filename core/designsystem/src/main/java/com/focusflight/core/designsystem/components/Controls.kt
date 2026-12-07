@@ -1,5 +1,6 @@
 package com.focusflight.core.designsystem.components
 
+import com.focusflight.core.designsystem.tapProbe
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -202,6 +203,7 @@ fun MetalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         modifier
             .fillMaxWidth()
             .height(height)
+            .tapProbe(text)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .shadow(18.dp, RoundedCornerShape(height / 2), ambientColor = Color.Black, spotColor = Color.Black)
             .liquidLens(lp)
@@ -223,6 +225,7 @@ fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     LaunchedEffect(src) { src.interactions.collect { if (it is PressInteraction.Press) haptics.tick() } }
     Box(
         modifier.fillMaxWidth().height(height)
+            .tapProbe(text)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             .shadow(14.dp, RoundedCornerShape(height / 2), ambientColor = Color.Black, spotColor = Color.Black)
             .liquidLens(lp)

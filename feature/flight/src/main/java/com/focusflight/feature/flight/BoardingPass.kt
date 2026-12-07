@@ -1,5 +1,6 @@
 package com.focusflight.feature.flight
 
+import com.focusflight.core.designsystem.tapProbe
 import com.focusflight.core.data.tx
 import androidx.activity.compose.BackHandler
 import com.focusflight.core.data.formatDistance
@@ -225,7 +226,7 @@ private fun TearHint(modifier: Modifier, visible: Boolean) {
     if (!visible) return
     Box(modifier.height(130.du)) {
         Text(tx("Swipe along the line to tear"), style = FFType.label(11.dsp), color = FFColors.Steel300, textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().tapProbe("tear-hint"))
         Canvas(Modifier.fillMaxSize()) {
             val y = -36f * density * (size.width / (PASS_W * density))
             val cx = size.width * (0.1f + 0.8f * x)

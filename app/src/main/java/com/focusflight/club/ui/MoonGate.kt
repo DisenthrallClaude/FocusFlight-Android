@@ -1,5 +1,6 @@
 package com.focusflight.club.ui
 
+import com.focusflight.core.designsystem.tapProbe
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -242,7 +244,7 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
 
         // ---- gesture: 1:1 carry, rubber band, velocity-fed spring ----
         if (freeze == null && !autopilot) Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
+            Modifier.fillMaxSize().tapProbe("moon-gate").pointerInput(Unit) {
                 val tracker = VelocityTracker()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -253,29 +255,41 @@ fun MoonGate(onEnter: () -> Unit, freeze: Float? = null, autopilot: Boolean = fa
                     tracker.resetTracking(); tracker.addPosition(down.uptimeMillis, down.position)
                     scope.launch { p.stop() }
                     var raw = p.value
+                    var shown = raw
                     val x0 = down.position.x
+                    val y0 = down.position.y
+                    var lastY = down.position.y
                     FFAudio.play(Sfx.TapSoft)
                     while (true) {
                         val ev = awaitPointerEvent()
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed) break
-                        val d = ch.positionChange()
-                        tracker.addPosition(ch.uptimeMillis, ch.position)
-                        raw += -d.y / travel
-                        val shown = when { raw > 1f -> 1f + (raw - 1f) * 0.25f; raw < 0f -> raw * 0.25f; else -> raw }
+                        // Slow devices coalesce a whole flick into one or two events (down … up): always take the
+                        // movement first, including the release event's own delta, and decide from our local value
+                        // rather than from p (its snapTo runs on a later dispatch).
+                        tracker.addPointerInputChange(ch)
+                        val dy = ch.position.y - lastY
+                        lastY = ch.position.y
+                        raw += -dy / travel
+                        shown = when { raw > 1f -> 1f + (raw - 1f) * 0.25f; raw < 0f -> raw * 0.25f; else -> raw }
                         dragX = ch.position.x - x0
+                        if (!ch.pressed) break
                         fingerV = hypot(tracker.calculateVelocity().x, tracker.calculateVelocity().y)
-                        scope.launch { p.snapTo(shown) }
+                        val s0 = shown
+                        scope.launch { p.snapTo(s0) }
                         ch.consume()
                     }
                     touching = false
                     val v = tracker.calculateVelocity()
-                    val vHat = -v.y / travel
-                    val target = if (p.value + 0.18f * vHat > 0.5f) 1f else 0f
+                    var vHat = -v.y / travel
+                    // a tracker starved of samples reports 0: fall back to the average speed of the whole stroke
+                    val strokeUp = (y0 - lastY) / travel
+                    if (abs(vHat) < 0.05f && strokeUp > 0.08f) vHat = 1.2f
+                    val target = if (shown + 0.18f * vHat > 0.5f || (strokeUp > 0.22f && vHat > 0.4f)) 1f else 0f
                     fingerV = 0f
                     scope.launch { dragX.let { x -> Animatable(x).animateTo(0f, spring(0.6f, 200f)) { dragX = value } } }
                     if (target == 1f) haptics.engage() else haptics.tick()
-                    scope.launch { p.animateTo(target, landSpring(reduceMotion), initialVelocity = vHat) }
+                    val s1 = shown
+                    scope.launch { p.snapTo(s1); p.animateTo(target, landSpring(reduceMotion), initialVelocity = vHat.coerceIn(-6f, 6f)) }
                 }
             },
         )

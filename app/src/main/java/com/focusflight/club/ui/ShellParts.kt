@@ -1,5 +1,6 @@
 package com.focusflight.club.ui
 
+import com.focusflight.core.designsystem.tapProbe
 import com.focusflight.core.data.tx
 import android.content.ComponentName
 import com.focusflight.core.data.LocalDistanceUnit
@@ -200,7 +201,7 @@ fun QuotaSheet(m: com.focusflight.core.network.MemberState, onDismiss: () -> Uni
             Spacer(Modifier.height(14.du))
             Text(tx("TODAY'S FLIGHT IS COMPLETE"), style = FFType.label(10.dsp, FontWeight.SemiBold).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.16f, androidx.compose.ui.unit.TextUnitType.Em)), color = FFColors.Brass)
             Spacer(Modifier.height(8.du))
-            Text(tx("Come back tomorrow"), style = FFType.display(24.dsp), color = Color.White)
+            Text(tx("Come back tomorrow"), style = FFType.display(24.dsp), color = Color.White, modifier = Modifier.tapProbe("quota-sheet"))
             Spacer(Modifier.height(6.du))
             Text(tx("The free plan flies once a day. Your next flight opens at midnight."), style = FFType.label(11.dsp), color = FFColors.Steel200,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)

@@ -38,6 +38,77 @@ adb emu geo fix 114.9336 25.8292 || true
 adb shell am start -W -n $PKG/.MainActivity
 sleep 8
 adb exec-out screencap -p > shots/warmup_p1.png
+# ---------------------------------------------------------------- real (non-demo) tap-through: P1 → P11
+# Round 3 regression for "Board does nothing": every step is a real `adb input tap` / swipe. Targets are found
+# from the debug build's FFTAP log (Modifier.tapProbe: on-screen centre of each key control), because
+# uiautomator never gets an idle state while the moon / globe / cabin animate; uiautomator is the fallback.
+mkdir -p shots/real
+ui_xy() {
+  local l; l=$(adb logcat -d -s FFTAP:I 2>/dev/null | grep -F " $1|" | tail -1 | sed 's/.*FFTAP: //')
+  if [ -n "$l" ] && ! echo "$l" | grep -q '|gone'; then echo "$l" | awk -F'|' '{print $2, $3}'; return; fi
+  timeout 12 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  python3 - "$1" <<'PY'
+import re, sys
+want = sys.argv[1]
+try: s = open("/tmp/ui.xml", encoding="utf-8", errors="ignore").read()
+except Exception: s = ""
+for m in re.finditer(r'<node [^>]*>', s):
+    n = m.group(0)
+    t = re.search(r' text="([^"]*)"', n); d = re.search(r'content-desc="([^"]*)"', n)
+    if (t and t.group(1) == want) or (d and d.group(1) == want):
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            x0, y0, x1, y1 = map(int, b.groups()); print((x0 + x1) // 2, (y0 + y1) // 2); break
+PY
+}
+wait_for() { local xy; for i in $(seq 1 ${2:-10}); do xy=$(ui_xy "$1"); [ -n "$xy" ] && { echo "$xy"; return 0; }; sleep 1.5; done; return 1; }
+tap_text() { local xy; xy=$(wait_for "$1" ${2:-10})
+  if [ -z "$xy" ]; then echo "REAL-FLOW: '$1' not found" | tee -a shots/real/log.txt; return 1; fi
+  echo "REAL-FLOW: tap '$1' at $xy" | tee -a shots/real/log.txt; adb shell input tap $xy; }
+snap() { adb exec-out screencap -p > "shots/real/$1.png"; echo "REAL-FLOW: shot $1" >> shots/real/log.txt; }
+adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
+for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
+adb logcat -c
+adb shell screenrecord --time-limit 170 --bit-rate 6000000 --size 720x1600 /sdcard/real.mp4 &
+RREC=$!
+adb shell am start -W -n $PKG/.MainActivity >/dev/null
+wait_for "moon-gate" 12 >/dev/null; sleep 3; dismiss_anr; snap r00_gate
+# a human-speed lift (0.9 s) — the frame loop is ~1 fps on SwiftShader, the gesture must survive coalesced events
+adb shell input swipe 540 2120 540 1150 900 &
+sleep 0.7; snap r01_gate_mid; wait
+for k in 1 2; do
+  if wait_for "Enter FocusFlight" 6 >/dev/null; then break; fi
+  echo "REAL-FLOW: gate still closed, swiping again" >> shots/real/log.txt; adb shell input swipe 540 2120 540 1050 1200
+done
+sleep 2; snap r02_gate_open
+tap_text "Enter FocusFlight"; sleep 5; snap r03_p1
+tap_text "Start focus flight" 14; sleep 6; snap r04_p5
+tap_text "Start Focus Flight" 14; sleep 4; snap r05_p6
+tap_text "Check in" 12; sleep 3; snap r06_p7
+HXY=$(wait_for "tear-hint" 10); [ -z "$HXY" ] && HXY=$(ui_xy "Swipe along the line to tear"); HY=$(echo $HXY | cut -d' ' -f2)
+if [ -n "$HY" ]; then TY=$((HY - 190)); adb shell input swipe 90 $TY 1010 $TY 1400; echo "REAL-FLOW: tear swipe y=$TY" >> shots/real/log.txt; else echo "REAL-FLOW: tear hint not found" >> shots/real/log.txt; fi
+sleep 0.6; snap r07_p7_torn
+sleep 3; snap r08_p8
+tap_text "Continue" 14; sleep 2; snap r09_p8_scenario
+tap_text "Board" 10; sleep 2; snap r10_after_board
+if tap_text "Not this time" 5; then echo "REAL-FLOW: airplane-mode sheet answered" >> shots/real/log.txt; fi
+sleep 2; snap r11_p9
+sleep 4; snap r12_p10
+sleep 9; snap r13_p11
+if wait_for "p11-time-remaining" 12 >/dev/null || [ -n "$(ui_xy 'Time Remaining')" ]; then echo "REAL-FLOW: RESULT PASS reached P11" | tee -a shots/real/log.txt; else echo "REAL-FLOW: RESULT FAIL no P11" | tee -a shots/real/log.txt; fi
+sleep 2; snap r14_p11b
+# daily limit: one flight today → back home and try again → quota sheet
+if tap_text "End Flight" 6; then sleep 1; tap_text "Tap again to end the flight" 4; sleep 6; fi
+snap r14b_ended
+adb shell input keyevent KEYCODE_BACK; sleep 3; snap r14c_home
+tap_text "Start focus flight" 10; sleep 6; tap_text "Start Focus Flight" 10; sleep 4; tap_text "Check in" 10; sleep 3
+HXY=$(wait_for "tear-hint" 8); HY=$(echo $HXY | cut -d' ' -f2); [ -n "$HY" ] && adb shell input swipe 90 $((HY - 190)) 1010 $((HY - 190)) 1400
+sleep 4; tap_text "Continue" 12; sleep 2; tap_text "Board" 8; sleep 3; snap r15_quota
+if wait_for "quota-sheet" 6 >/dev/null; then echo "REAL-FLOW: QUOTA PASS daily-limit sheet shown" | tee -a shots/real/log.txt; else echo "REAL-FLOW: QUOTA FAIL" | tee -a shots/real/log.txt; fi
+adb logcat -d -s FFTAP:I > shots/real/fftap.txt 2>&1
+kill -INT $RREC 2>/dev/null; sleep 3; timeout 60 adb pull /sdcard/real.mp4 shots/real/real.mp4 || true
+
 adb shell am force-stop $PKG
 sleep 1
 adb logcat -c
@@ -67,57 +138,6 @@ adb shell input swipe 540 1900 540 500 600
 sleep 1.5; adb exec-out screencap -p > shots/p4_archive_lower2.png
 timeout 30 adb shell dumpsys notification --noredact > shots/notifications.txt || true
 
-
-# ---------------------------------------------------------------- real (non-demo) tap-through: P1 → P11
-# Round 3 regression for "Board does nothing": every step is a real tap / swipe found through the UI tree.
-mkdir -p shots/real
-ui_xy() {  # ui_xy "<text or content-desc>" → "x y" of the first matching node
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-  python3 - "$1" <<'PY'
-import re, sys
-want = sys.argv[1]
-s = open("/tmp/ui.xml", encoding="utf-8", errors="ignore").read()
-for m in re.finditer(r'<node [^>]*>', s):
-    n = m.group(0)
-    t = re.search(r' text="([^"]*)"', n); d = re.search(r'content-desc="([^"]*)"', n)
-    if (t and t.group(1) == want) or (d and d.group(1) == want):
-        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
-        if b:
-            x0, y0, x1, y1 = map(int, b.groups()); print((x0 + x1) // 2, (y0 + y1) // 2); break
-PY
-}
-tap_text() { local xy; for i in 1 2 3 4 5 6; do xy=$(ui_xy "$1"); [ -n "$xy" ] && break; sleep 1.5; done
-  if [ -z "$xy" ]; then echo "REAL-FLOW: '$1' not found" | tee -a shots/real/log.txt; return 1; fi
-  echo "REAL-FLOW: tap '$1' at $xy" | tee -a shots/real/log.txt; adb shell input tap $xy; }
-snap() { adb exec-out screencap -p > "shots/real/$1.png"; echo "REAL-FLOW: shot $1" >> shots/real/log.txt; }
-adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
-for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
-adb shell am start -W -n $PKG/.MainActivity >/dev/null
-sleep 6; dismiss_anr; snap r00_gate
-adb shell input swipe 540 2060 540 1250 240; sleep 0.25; snap r01_gate_mid
-sleep 3; snap r02_gate_open
-tap_text "Enter FocusFlight"; sleep 6; snap r03_p1
-tap_text "Start focus flight"; sleep 7; snap r04_p5
-tap_text "Start Focus Flight"; sleep 4; snap r05_p6
-tap_text "Check in"; sleep 3; snap r06_p7
-HXY=$(ui_xy "Swipe along the line to tear"); HY=$(echo $HXY | cut -d' ' -f2)
-if [ -n "$HY" ]; then TY=$((HY - 190)); adb shell input swipe 90 $TY 1010 $TY 1400; echo "REAL-FLOW: tear swipe y=$TY" >> shots/real/log.txt; fi
-sleep 0.6; snap r07_p7_torn
-sleep 3; snap r08_p8
-tap_text "Continue"; sleep 2; snap r09_p8_scenario
-tap_text "Board"; sleep 2; snap r10_after_board
-if tap_text "Not this time"; then echo "REAL-FLOW: airplane-mode sheet answered" >> shots/real/log.txt; fi
-sleep 2; snap r11_p9
-sleep 4; snap r12_p10
-sleep 9; snap r13_p11
-sleep 4; snap r14_p11b
-if [ -n "$(ui_xy 'Time Remaining')" ]; then echo "REAL-FLOW: RESULT PASS reached P11" | tee -a shots/real/log.txt; else echo "REAL-FLOW: RESULT FAIL no P11" | tee -a shots/real/log.txt; fi
-# daily limit: one flight today → back home and try again → quota sheet
-adb shell input keyevent KEYCODE_BACK; sleep 3
-tap_text "Start focus flight"; sleep 6; tap_text "Start Focus Flight"; sleep 4; tap_text "Check in"; sleep 3
-HXY=$(ui_xy "Swipe along the line to tear"); HY=$(echo $HXY | cut -d' ' -f2); [ -n "$HY" ] && adb shell input swipe 90 $((HY - 190)) 1010 $((HY - 190)) 1400
-sleep 4; tap_text "Continue"; sleep 2; tap_text "Board"; sleep 2; snap r15_quota
 
 # deterministic single-screen captures (see DebugShots.kt)
 shot() {
