@@ -99,12 +99,15 @@ sleep 9; snap r13_p11
 if wait_for "p11-time-remaining" 12 >/dev/null || [ -n "$(ui_xy 'Time Remaining')" ]; then echo "REAL-FLOW: RESULT PASS reached P11" | tee -a shots/real/log.txt; else echo "REAL-FLOW: RESULT FAIL no P11" | tee -a shots/real/log.txt; fi
 sleep 2; snap r14_p11b
 # daily limit: one flight today → back home and try again → quota sheet
-if tap_text "End Flight" 6; then sleep 1; tap_text "Tap again to end the flight" 4; sleep 6; fi
+# end today's flight early (Pause → End Flight → confirm), then try a second flight the same day
+tap_text "Pause" 8; sleep 2; snap r14a_paused
+if tap_text "End Flight" 8; then sleep 1.5; tap_text "Tap again to end the flight" 6; sleep 6; fi
+if tap_text "Done" 10; then sleep 3; fi
 snap r14b_ended
-adb shell input keyevent KEYCODE_BACK; sleep 3; snap r14c_home
+snap r14c_home
 tap_text "Start focus flight" 10; sleep 6; tap_text "Start Focus Flight" 10; sleep 4; tap_text "Check in" 10; sleep 3
 sleep 2; TXY=$(wait_for "tear-line" 8); TY=$(echo $TXY | cut -d' ' -f2); [ -n "$TY" ] && adb shell input swipe 70 $TY 1050 $TY 1600
-sleep 4; tap_text "Continue" 12; sleep 2; tap_text "Board" 8; sleep 3; snap r15_quota
+wait_for "Continue" 14 >/dev/null; sleep 1; tap_text "Continue" 6; sleep 2; tap_text "Board" 8; sleep 3; snap r15_quota
 if wait_for "quota-sheet" 6 >/dev/null; then echo "REAL-FLOW: QUOTA PASS daily-limit sheet shown" | tee -a shots/real/log.txt; else echo "REAL-FLOW: QUOTA FAIL" | tee -a shots/real/log.txt; fi
 adb logcat -d -s FFTAP:I > shots/real/fftap.txt 2>&1
 kill -INT $RREC 2>/dev/null; sleep 3; timeout 60 adb pull /sdcard/real.mp4 shots/real/real.mp4 || true

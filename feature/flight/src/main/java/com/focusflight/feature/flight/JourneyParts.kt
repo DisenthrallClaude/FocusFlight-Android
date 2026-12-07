@@ -313,6 +313,7 @@ internal fun CloudLayer(t: Float, intro: Boolean, modifier: Modifier) {
 internal fun MapSquareButton(icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, description: String? = null, iconSize: Dp = 18.du) {
     Box(
         modifier.size(43.du)
+            .then(if (description != null) Modifier.tapProbe(description) else Modifier)
             .graphicsLayer { shadowElevation = 10f; shape = RoundedCornerShape(9.dp); clip = true }
             .background(if (selected) Brush.verticalGradient(listOf(Color(0xFFF4F4F6), Color(0xFFDCDCE0))) else Brush.verticalGradient(listOf(Color(0xF2303033), Color(0xF2252527))), RoundedCornerShape(9.du))
             .border(0.8.dp, Color.White.copy(alpha = if (selected) 0.5f else 0.07f), RoundedCornerShape(9.du))
