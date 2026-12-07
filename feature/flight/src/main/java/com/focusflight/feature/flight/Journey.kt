@@ -195,8 +195,11 @@ fun FlightJourneyScreen(
     }
     LaunchedEffect(Unit) {
         if (!intro || freezeAt != null) return@LaunchedEffect
+        // cabin door closes, then the engines spool up (door_close.wav → engine_spool.wav)
+        com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.DoorClose)
+        delay(700)
         com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.EngineSpool)
-        delay(3600); haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Takeoff); delay(1900); haptics.tick(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.GearUp); delay(6800); haptics.settle(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Chime, 0.6f)
+        delay(2900); haptics.engage(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Takeoff); delay(1900); haptics.tick(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.GearUp); delay(6800); haptics.settle(); com.focusflight.core.designsystem.FFAudio.play(com.focusflight.core.designsystem.Sfx.Chime, 0.6f)
     }
     // weather every 10 min (Open-Meteo)
     LaunchedEffect(b.to.iata) {
