@@ -1,0 +1,57 @@
+{
+ "versionCode": 1053,
+ "versionName": "1.5.53",
+ "notes": "Round 5: silver invitation sleeve with a centred reveal; faster updates in China (split parts, parallel, fastest mirror, resume, daily auto-check + Wi-Fi pre-download); smoother P11 (clean map, per-frame camera, light effects); faster satellite map; re-cut seat photos.",
+ "notes_zh": "第五轮：银灰邀请函卡封，点开居中展开抽卡；国内更新提速（分片并行、自动选最快源、断点续传、每天自动检查、Wi‑Fi 预下载）；P11 飞行更顺（干净地图、逐帧镜头、轻量特效）；卫星地图加载更快；座椅图重新裁切。",
+ "apk": [
+  "https://raw.githubusercontent.com/DisenthrallClaude/FocusFlight-Android/downloads/focusflight-full.apk"
+ ],
+ "sha256": "13a34927b349cd4ba2367a55448a92b030c66f1137a5e22377b572f62a5263b2",
+ "size": 83368732,
+ "minSdk": 26,
+ "mirrors": [
+  "https://gh-proxy.com/",
+  "https://ghfast.top/"
+ ],
+ "split": {
+  "partSize": 15728640,
+  "parts": [
+   {
+    "name": "focusflight-1053.apk.000",
+    "size": 15728640,
+    "sha256": "6c6cfbcaf805f7c9f6bc7499390b9d5271404eb3194fbe6d0650334c36d92c5a"
+   },
+   {
+    "name": "focusflight-1053.apk.001",
+    "size": 15728640,
+    "sha256": "02c5e5f70fe26848f5101ed36d1837ff7e9951d01f301ec49fa0af289ff2be15"
+   },
+   {
+    "name": "focusflight-1053.apk.002",
+    "size": 15728640,
+    "sha256": "3a4b6445eb5857c824b0b29ff9b4cdaa15285d6c51425dff9001a690b77d462e"
+   },
+   {
+    "name": "focusflight-1053.apk.003",
+    "size": 15728640,
+    "sha256": "9ea69ac9d409e18a809e76c5fcbe8ea045d3fac7830625eab7d8e171bd72fa47"
+   },
+   {
+    "name": "focusflight-1053.apk.004",
+    "size": 15728640,
+    "sha256": "96728514a9876b2584d4710b3774af145a7423e6665986ae59a77195d0aa5a54"
+   },
+   {
+    "name": "focusflight-1053.apk.005",
+    "size": 4725532,
+    "sha256": "b65075fb14989270f070779749f62adc773f83716aecccc3cf52b8c1e34238ed"
+   }
+  ],
+  "bases": [
+   "https://gcore.jsdelivr.net/gh/DisenthrallClaude/FocusFlight-Android@bf4e5de7262488e03a4c38edaa73ffe5ff8e061f/parts/1053/",
+   "https://testingcf.jsdelivr.net/gh/DisenthrallClaude/FocusFlight-Android@bf4e5de7262488e03a4c38edaa73ffe5ff8e061f/parts/1053/",
+   "https://cdn.jsdelivr.net/gh/DisenthrallClaude/FocusFlight-Android@bf4e5de7262488e03a4c38edaa73ffe5ff8e061f/parts/1053/",
+   "https://raw.githubusercontent.com/DisenthrallClaude/FocusFlight-Android/bf4e5de7262488e03a4c38edaa73ffe5ff8e061f/parts/1053/"
+  ]
+ }
+}
