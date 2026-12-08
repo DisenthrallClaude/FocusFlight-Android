@@ -29,7 +29,7 @@ object MapStyles {
     )
 
     /** Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), Web Mercator WMTS. */
-    private const val SATELLITE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"
+    const val SATELLITE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"
     const val SATELLITE_ATTRIBUTION = "Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)"
 
     private fun palette(look: MapLook) = when (look) {
@@ -44,7 +44,9 @@ object MapStyles {
      * @param buildings3d extrude buildings (P10 takeoff city); otherwise flat footprints.
      * @param labels draw place labels (P11), off for P5 where Compose draws airport chips.
      */
-    fun json(look: MapLook, buildings3d: Boolean = false, labels: Boolean = true, hillshade: Boolean = true): String {
+    fun json(look: MapLook, buildings3d: Boolean = false, labels: Boolean = true, hillshade: Boolean = true,
+             /** round 5: satellite raster tile size in dp. 512 draws each 256 px EOX tile over 512 dp → a quarter of the requests. */
+             satTile: Int = 256): String {
         val p = palette(look)
         val layers = JSONArray()
         layers.put(obj("id" to "bg", "type" to "background", "paint" to obj("background-color" to p.land)))
@@ -115,13 +117,15 @@ object MapStyles {
                 "paint" to obj("text-color" to p.label, "text-opacity" to 0.8, "text-halo-color" to p.halo, "text-halo-width" to 1),
             ))
         }
+        val useDem = hillshade && !sat
         val sources = obj(
             "omt" to (tileTemplate?.let { t -> obj("type" to "vector", "tiles" to JSONArray().put(t), "minzoom" to 0, "maxzoom" to 14,
                 "attribution" to "<a href=\"https://openfreemap.org\">OpenFreeMap</a> © <a href=\"https://www.openmaptiles.org/\">OpenMapTiles</a> Data from <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>") }
                 ?: obj("type" to "vector", "url" to TILES)),
-            "sat" to obj("type" to "raster", "tiles" to JSONArray().put(SATELLITE), "tileSize" to 256, "maxzoom" to 14, "attribution" to SATELLITE_ATTRIBUTION),
-            "dem" to obj("type" to "raster-dem", "tiles" to JSONArray().put(DEM), "tileSize" to 128, /* round-2: 256 px terrarium tiles drawn at 128 dp → one zoom finer, crisp relief on high-DPI */ "maxzoom" to 14, "encoding" to "terrarium"),
+            "sat" to obj("type" to "raster", "tiles" to JSONArray().put(SATELLITE), "tileSize" to satTile, "maxzoom" to 14, "attribution" to SATELLITE_ATTRIBUTION),
         )
+        if (!sat) sources.remove("sat")
+        if (useDem) sources.put("dem", obj("type" to "raster-dem", "tiles" to JSONArray().put(DEM), "tileSize" to 128, /* round-2: 256 px terrarium tiles drawn at 128 dp → one zoom finer, crisp relief on high-DPI */ "maxzoom" to 14, "encoding" to "terrarium"))
         return obj("version" to 8, "name" to "FocusFlight ${look.label}", "glyphs" to GLYPHS, "sources" to sources, "layers" to layers).toString()
     }
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.IntOffset
@@ -30,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.focusflight.core.designsystem.WorldMap
 import com.focusflight.core.designsystem.rememberAsset
+import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -126,6 +128,29 @@ class MapController {
         m.setStyle(Style.Builder().fromJson(json)) { s -> style = s; installOverlay(s); ready = true; onLoaded(s) }
     }
 
+    /** Round 5: frozen frame of the old style drawn over the map while the new one loads, then faded out. */
+    var fadeShot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    val fadeAlpha = androidx.compose.animation.core.Animatable(0f)
+    internal var fadePending = false
+    internal var fadeDone: (() -> Unit)? = null
+
+    /**
+     * Switches style without a hard cut: snapshot the current frame, cover the map with it, load the new style
+     * underneath, and fade the snapshot out once the new style has rendered (camera idle) — the screen never freezes
+     * on a blank map while satellite tiles stream in.
+     */
+    fun setStyleFaded(json: String, onLoaded: (Style) -> Unit = {}) {
+        val m = map ?: return
+        if (styleJson == json) return
+        runCatching {
+            m.snapshot { bmp ->
+                fadeShot = bmp.asImageBitmap()
+                fadePending = true
+                setStyle(json, onLoaded)
+            }
+        }.onFailure { setStyle(json, onLoaded) }
+    }
+
     // ---- overlay data ----
     fun setRings(lat: Double, lon: Double, radiiKm: List<Double>) {
         val fc = FeatureCollection.fromFeatures(radiiKm.map { r -> Feature.fromGeometry(circle(lat, lon, r)).apply { addNumberProperty("r", r) } })
@@ -133,12 +158,22 @@ class MapController {
     }
     fun setRoute(points: List<Pair<Double, Double>>) = source("ff-route")?.setGeoJson(line(points))
     fun setTrail(points: List<Pair<Double, Double>>) = source("ff-trail")?.setGeoJson(line(points))
+    /** Round 5: the night side of the Earth (day/night terminator), a soft shade under the route layers. */
+    fun setNight(ring: List<Pair<Double, Double>>) {
+        val src = source("ff-night") ?: return
+        if (ring.size < 4) { src.setGeoJson(FeatureCollection.fromFeatures(emptyList())); return }
+        val pts = ring.map { Point.fromLngLat(it.second, it.first) }
+        src.setGeoJson(FeatureCollection.fromFeature(Feature.fromGeometry(Polygon.fromLngLats(listOf(pts + pts.first())))))
+    }
     fun setPoints(points: List<Pair<Double, Double>>) =
         source("ff-points")?.setGeoJson(FeatureCollection.fromFeatures(points.map { Feature.fromGeometry(Point.fromLngLat(it.second, it.first)) }))
 
     private fun source(id: String): GeoJsonSource? = runCatching { style?.getSourceAs<GeoJsonSource>(id) }.getOrNull()
 
     private fun installOverlay(s: Style) = runCatching {
+        s.addSource(GeoJsonSource("ff-night"))
+        s.addLayer(FillLayer("ff-night-fill", "ff-night").withProperties(PropertyFactory.fillColor("#02040A"), PropertyFactory.fillOpacity(0.30f), PropertyFactory.fillAntialias(true)))
+        s.addLayer(LineLayer("ff-night-edge", "ff-night").withProperties(PropertyFactory.lineColor("#FFB46A"), PropertyFactory.lineOpacity(0.22f), PropertyFactory.lineWidth(6f), PropertyFactory.lineBlur(6f)))
         s.addSource(GeoJsonSource("ff-rings"))
         s.addSource(GeoJsonSource("ff-route"))
         s.addSource(GeoJsonSource("ff-trail", GeoJsonOptions().withLineMetrics(true)))
@@ -179,7 +214,30 @@ fun rememberMapController() = remember { MapController() }
 
 object MapLibreBoot {
     @Volatile private var done = false
-    fun ensure(context: Context) { if (!done) { MapLibre.getInstance(context.applicationContext); done = true } }
+    @Volatile var http: okhttp3.OkHttpClient? = null; private set
+    fun ensure(context: Context) {
+        if (done) return
+        val app = context.applicationContext
+        MapLibre.getInstance(app)
+        done = true
+        // round 5: one shared OkHttp client with a 200 MB disk cache for every tile request (MapLibre's and the route
+        // prefetcher's), plus a 256 MB MapLibre ambient cache — set by reflection so an SDK rename can never break the build
+        runCatching {
+            val client = okhttp3.OkHttpClient.Builder()
+                .cache(okhttp3.Cache(java.io.File(app.cacheDir, "ff-tiles"), 200L * 1024 * 1024))
+                .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 12; maxRequests = 48 })
+                .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS).readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            http = client
+            Class.forName("org.maplibre.android.module.http.HttpRequestUtil").getMethod("setOkHttpClient", okhttp3.OkHttpClient::class.java).invoke(null, client)
+        }.onFailure { Log.w("FlightMap", "okhttp cache", it) }
+        runCatching {
+            val om = Class.forName("org.maplibre.android.offline.OfflineManager")
+            val inst = om.getMethod("getInstance", Context::class.java).invoke(null, app)
+            val m = om.methods.firstOrNull { it.name == "setMaximumAmbientCacheSize" && it.parameterTypes.size == 2 }
+            m?.invoke(inst, 256L * 1024 * 1024, null)
+        }.onFailure { Log.w("FlightMap", "ambient cache", it) }
+    }
 }
 
 /**
@@ -194,6 +252,8 @@ fun FlightMap(
     modifier: Modifier = Modifier,
     gestures: Boolean = true,
     attributionBottomDp: Int = 8,
+    /** Render pixel ratio; null = the panel density (at least 2). P11 caps it to keep satellite tiles light. */
+    pixelRatio: Float? = null,
     onReady: (MapController) -> Unit = {},
 ) {
     val inspection = LocalInspectionMode.current || MapPreview.enabled
@@ -207,7 +267,7 @@ fun FlightMap(
         val opts = MapLibreMapOptions.createFromAttributes(ctx)
             .textureMode(true)
             // round-2: render at the panel's real density (some OEM builds report a lower default ratio → blurry tiles/labels)
-            .pixelRatio(ctx.resources.displayMetrics.density.coerceAtLeast(2f))
+            .pixelRatio(pixelRatio ?: ctx.resources.displayMetrics.density.coerceAtLeast(2f))
             .foregroundLoadColor(0xFF111113.toInt())
             .translucentTextureSurface(false)
             .localIdeographFontFamily("sans-serif")
@@ -252,10 +312,36 @@ fun FlightMap(
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) controller.onUserGesture?.invoke()
             }
             m.addOnCameraIdleListener { controller.cameraTick++ }
+            // faded style switch: once the new style has drawn a full frame, fade the old snapshot away
+            view.addOnDidFinishRenderingMapListener { _ ->
+                if (controller.fadePending && controller.ready) { controller.fadePending = false; controller.fadeDone?.invoke() }
+            }
             controller.setStyle(styleState) { ready(controller) }
         }
     }
-    AndroidView({ view }, modifier.fillMaxSize())
+    val fadeScope = androidx.compose.runtime.rememberCoroutineScope()
+    DisposableEffect(controller) {
+        controller.fadeDone = {
+            fadeScope.launch {
+                controller.fadeAlpha.snapTo(1f)
+                controller.fadeAlpha.animateTo(0f, androidx.compose.animation.core.tween(520))
+                controller.fadeShot = null
+            }
+        }
+        onDispose { controller.fadeDone = null }
+    }
+    // never leave the old frame up for long (offline imagery): fade out after 2.4 s regardless
+    LaunchedEffect(controller.fadeShot) {
+        if (controller.fadeShot != null) { kotlinx.coroutines.delay(2400); if (controller.fadePending) { controller.fadePending = false; controller.fadeDone?.invoke() } }
+    }
+    Box(modifier.fillMaxSize()) {
+        AndroidView({ view }, Modifier.fillMaxSize())
+        val shot = controller.fadeShot
+        if (shot != null) Canvas(Modifier.fillMaxSize()) {
+            val a = if (controller.fadePending) 1f else controller.fadeAlpha.value
+            drawImage(shot, IntOffset.Zero, IntSize(shot.width, shot.height), IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), alpha = a, filterQuality = FilterQuality.Low)
+        }
+    }
 }
 
 /** Screenshot/preview switch: tests set this so maps render the static stand-in. */

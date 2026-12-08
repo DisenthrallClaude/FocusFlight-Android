@@ -49,4 +49,5 @@ dependencies {
     api(libs.retrofit)
     implementation(libs.retrofit.gson)
     implementation(libs.datastore.preferences)
+    implementation(libs.work.runtime)
 }

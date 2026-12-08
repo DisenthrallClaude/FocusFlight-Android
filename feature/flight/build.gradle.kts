@@ -34,4 +34,5 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(project(":core:location"))
     api(libs.maplibre)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

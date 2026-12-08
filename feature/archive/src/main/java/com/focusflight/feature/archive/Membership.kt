@@ -1,5 +1,10 @@
 package com.focusflight.feature.archive
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import android.graphics.Bitmap
@@ -160,199 +165,321 @@ internal fun DrawScope.paperFill(tint: Color, alpha: Float = 0.55f) {
 
 // ----------------------------------------------------------------------------------- letter
 
-private val Ivory = Color(0xFFEDE5D3)
-private val IvoryShade = Color(0xFFD9CDB5)
-private val Wax = Color(0xFF6E1A1C)
-private val WaxLight = Color(0xFFA23A32)
-
-/**
- * Archive top: a sealed airmail envelope (laid paper, brass/ocean airmail border, postmark, stamp and a
- * red wax seal pressed with the FocusFlight wing). Tapping cracks the seal, opens the flap and slides
- * the member card out, then hands over to the membership page.
+/*
+ * Round 5 · the invitation is a brushed-silver card sleeve (no envelope): fine horizontal brushing on a pearl-grey stock,
+ * blind-embossed hairline frame, a minimal four-point star mark, graphite letterpress type in the app's own fonts. A
+ * hinged lid covers the top of the sleeve; the member card sits inside.
+ *
+ * Tap → the sleeve springs up off the page and travels to the centre of the screen while everything behind it dims and
+ * blurs (its own full-screen window: window blur-behind on Android 12+, a deeper scrim otherwise); there the lid swings
+ * open and the card is drawn out (sounds: tap → lid → card). Tapping the card opens the membership page; tapping the
+ * empty space or Back plays it all in reverse.
  */
+private val SilverHi = Color(0xFFEEF0F3)
+private val Silver = Color(0xFFC9CDD3)
+private val SilverMid = Color(0xFFAEB3BA)
+private val SilverLo = Color(0xFF8D939B)
+private val Graphite = Color(0xFF2B2F35)
+
+private const val LID_FRAC = 0.40f
+
 @Composable
 fun MembershipLetter(state: MemberState, modifier: Modifier, onOpen: () -> Unit, freeze: Float? = null) {
     val haptics = rememberHaptics()
-    val scope = rememberCoroutineScope()
-    val seal = remember { Animatable(0f) }      // 0 intact → 1 cracked away
-    val flap = remember { Animatable(0f) }      // 0 closed → 1 open
-    val card = remember { Animatable(0f) }      // card rising out
-    val lift = remember { Animatable(0f) }      // round 4: the letter pops up off the page first
     val tilt by rememberTilt()
-    val breathe by rememberInfiniteTransition(label = "env").animateFloat(0f, 1f, infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Reverse), label = "b")
-    var busy by remember { mutableStateOf(false) }
-    // freeze (screenshots): 1 = popped up, 2 = flap open, 3 = card drawn out
-    LaunchedEffect(freeze) {
-        val f = freeze ?: 0f
-        lift.snapTo(if (f >= 1f) 1f else 0f); seal.snapTo(if (f >= 2f) 1f else 0f)
-        flap.snapTo(if (f >= 2f) 1f else 0f); card.snapTo(if (f >= 3f) 1f else 0f)
-    }
-    BoxWithConstraints(
-        modifier.graphicsLayer {
-            rotationX = -tilt.y * 4f; rotationY = tilt.x * 5f; cameraDistance = 14f * density
-            // pop: scale up, rise and cast a deeper shadow before it opens
-            val l = lift.value
-            scaleX = 1f + 0.06f * l; scaleY = scaleX
-            translationY = -14f * density * l
-            shadowElevation = (4f + 26f * l) * density
-            shape = RoundedCornerShape(12.dp); clip = false
-        }.pressable(scaleDown = 0.98f) {
-            if (busy || freeze != null) return@pressable
-            busy = true
-            scope.launch {
-                // 1) pop up (bouncy spring)
-                haptics.tick(); FFAudio.play(Sfx.TapSoft)
-                val up = launch { lift.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 420f)) }
-                delay(240)
-                // 2) break the seal, the flap swings open on a spring
-                haptics.pop(); FFAudio.play(Sfx.SeatbeltClick, 0.8f, 1.1f) // brass clasp unlatches
-                seal.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
-                FFAudio.play(Sfx.LetterOpen)
-                flap.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 170f))
-                // 3) the card slides out of the envelope with a little overshoot
-                FFAudio.play(Sfx.CardFlip)
-                card.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 140f))
-                up.join()
-                delay(160)
-                onOpen()
-                delay(600)
-                seal.snapTo(0f); flap.snapTo(0f); card.snapTo(0f); lift.snapTo(0f); busy = false
+    val glint by rememberInfiniteTransition(label = "sleeve").animateFloat(0f, 1f, infiniteRepeatable(tween(6400, easing = LinearEasing), RepeatMode.Restart), label = "g")
+    var origin by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(freeze) { if (freeze != null && freeze >= 1f) open = true }
+    Box(
+        modifier
+            .onGloballyPositioned { c -> val p = c.positionInWindow(); origin = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + c.size.height) }
+            .graphicsLayer {
+                rotationX = -tilt.y * 4f; rotationY = tilt.x * 5f; cameraDistance = 14f * density
+                alpha = if (open) 0f else 1f
             }
-        },
+            .pressable(scaleDown = 0.98f) {
+                if (open || freeze != null) return@pressable
+                haptics.tick(); FFAudio.play(Sfx.TapSoft)
+                open = true
+            },
     ) {
+        SleeveScene(state, lid = 0f, card = 0f, glint = glint, tilt = Offset(tilt.x, tilt.y), modifier = Modifier.fillMaxSize())
+    }
+    val o = origin
+    val host = androidx.compose.ui.platform.LocalView.current
+    if (open && o != null) MemberReveal(state, o, host, freeze, onOpenPage = onOpen, onClosed = { open = false })
+}
+
+/** The sleeve at a given lid opening (0 closed … 1 open) and card draw (0 inside … 1 out). Fills its box. */
+@Composable
+private fun SleeveScene(state: MemberState, lid: Float, card: Float, glint: Float, tilt: Offset, modifier: Modifier, onCard: (() -> Unit)? = null) {
+    BoxWithConstraints(modifier) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-        // round 4 layering, back to front: open flap lining → card → envelope front. The card starts fully inside the
-        // pocket and only ever shows above the envelope's top edge (never below its bottom while it rises).
-        Canvas(Modifier.fillMaxSize()) { drawEnvelope(flap.value, seal.value, breathe, part = EnvPart.Back) }
-        Box(Modifier.matchParentSize().drawWithContent { clipRect(-w, -h * 4f, w * 2f, h * 0.96f) { this@drawWithContent.drawContent() } }) {
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = 18.du).aspectRatio(1.586f)
-                    .graphicsLayer { translationY = h * 0.10f - card.value * (h * 0.10f + size.height * 0.80f); alpha = if (flap.value > 0.4f) 1f else 0f }
-                    .shadow(16.dp, RoundedCornerShape(14.du)).clip(RoundedCornerShape(14.du)),
-            ) { MemberCardFace(state, Offset(tilt.x, tilt.y), compact = true) }
-        }
-        Canvas(Modifier.fillMaxSize()) { drawEnvelope(flap.value, seal.value, breathe, part = EnvPart.Front) }
-        // invitation lockup: brand in Limelight foil, letterspaced subtitle, member line (global fonts)
+        val dens = androidx.compose.ui.platform.LocalDensity.current.density
+        val lidH = h * LID_FRAC
+        val angle = -180f * lid
+        val lidBehind = angle < -90f
+        val cardW = w * 0.9f; val cardH = cardW / 1.586f
+        val rise = cardH * 0.80f
+        // 1) the lid once it has swung past vertical lies behind the card (we see its pearl inner face)
+        if (lidBehind) Lid(lidH, angle, inner = true, glint = glint)
+        // 2) the card, starting fully inside the pocket
+        Box(
+            Modifier.align(Alignment.TopCenter).padding(top = (h * 0.05f / dens).dp).width((cardW / dens).dp).height((cardH / dens).dp)
+                .graphicsLayer { translationY = -rise * card; alpha = if (lid > 0.45f) 1f else 0f; rotationZ = -1.2f * (1f - card) * card * 4f }
+                .shadow((10 + 14 * card).dp, RoundedCornerShape(14.du)).clip(RoundedCornerShape(14.du))
+                .then(if (onCard != null) Modifier.pressable(scaleDown = 0.97f) { onCard() } else Modifier),
+        ) { MemberCardFace(state, tilt, compact = true) }
+        // 3) the sleeve front (pocket)
+        Canvas(Modifier.fillMaxSize()) { drawSleeveFront(glint) }
         Column(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 26.du, start = 28.du, end = 28.du).fillMaxWidth().graphicsLayer { alpha = 1f - card.value },
+            Modifier.align(Alignment.BottomCenter).padding(bottom = (h * 0.075f / dens).dp, start = 26.du, end = 26.du).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Focus Flight", style = FFType.brand(24.dsp).copy(brush = Brush.linearGradient(listOf(Color(0xFFB8913F), Color(0xFFF3E2B0), Color(0xFFC9A45C)))), maxLines = 1)
+            val ink = Brush.verticalGradient(listOf(Color(0xFF3A3F46), Graphite))
+            Text("FOCUS FLIGHT", style = FFType.brand(21.dsp).copy(brush = ink, letterSpacing = 0.16.em, shadow = androidx.compose.ui.graphics.Shadow(Color.White.copy(alpha = 0.55f), Offset(0f, 1.2f), 0.6f)), maxLines = 1)
             Spacer(Modifier.height(5.du))
-            Text(tx("PRIVATE MEMBERSHIP · BY INVITATION"), style = FFType.label(7.6.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.22.em), color = Color(0xFFD9C79C), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Spacer(Modifier.height(8.du))
+            Text(tx("PRIVATE MEMBERSHIP · BY INVITATION"), style = FFType.label(7.4.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.26.em), color = Color(0xFF4A5058), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Spacer(Modifier.height(7.du))
             Text(
                 (state.username ?: tx("Passenger")) + "  ·  " + if (state.isMember) tx("Member · unlimited flights") else tx("Free plan") + " · " + (if (!com.focusflight.core.network.FeatureFlags.DAILY_LIMIT) tx("unlimited flights") else if (state.canFly) tx("today's flight is ready") else tx("next flight tomorrow")),
-                style = FFType.label(9.dsp, FontWeight.Medium), color = Color(0xFFB9C2D3), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = FFType.label(8.8.dsp, FontWeight.Medium), color = Color(0xFF5A6068), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(7.du))
-            Text(tx("Tap to open"), style = FFType.label(8.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.12.em), color = FFColors.BrassLight.copy(alpha = 0.85f))
+            Spacer(Modifier.height(6.du))
+            Text(tx("Tap to open"), style = FFType.label(7.8.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.16.em), color = Color(0xFF6C727A).copy(alpha = 0.9f * (1f - card)))
         }
+        // 4) the lid while closed / opening covers the pocket top
+        if (!lidBehind) Lid(lidH, angle, inner = false, glint = glint)
         w.hashCode()
     }
 }
 
-/**
- * Round 4 · business-class invitation envelope: deep navy stock with a fine embossed twill, a hot-foil brass hairline
- * frame, a brass clasp medallion with the Focus Flight four-point star, and a brass-foil lined flap.
- */
-private val Navy = Color(0xFF14223B)
-private val NavyDeep = Color(0xFF0A1324)
-private val Foil = listOf(Color(0xFF8C6A2F), Color(0xFFE9D19A), Color(0xFFB8913F), Color(0xFFF3E2B0), Color(0xFF9A7634))
-
-private fun foilBrush(x0: Float, y0: Float, x1: Float, y1: Float) = Brush.linearGradient(Foil, Offset(x0, y0), Offset(x1, y1))
-
-private fun DrawScope.drawStar4(c: Offset, r: Float, brush: Brush, alpha: Float = 1f) {
-    val p = Path().apply {
-        moveTo(c.x, c.y - r); quadraticTo(c.x + r * 0.13f, c.y - r * 0.13f, c.x + r, c.y)
-        quadraticTo(c.x + r * 0.13f, c.y + r * 0.13f, c.x, c.y + r); quadraticTo(c.x - r * 0.13f, c.y + r * 0.13f, c.x - r, c.y)
-        quadraticTo(c.x - r * 0.13f, c.y - r * 0.13f, c.x, c.y - r); close()
-    }
-    drawPath(p, brush, alpha = alpha)
+@Composable
+private fun Lid(lidH: Float, angle: Float, inner: Boolean, glint: Float) {
+    val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    Canvas(
+        Modifier.fillMaxWidth().height((lidH / dens).dp).graphicsLayer {
+            rotationX = angle; cameraDistance = 18f * density
+            transformOrigin = TransformOrigin(0.5f, 0f)
+        },
+    ) { if (inner) drawLidInner() else drawLidOuter(glint) }
 }
 
-private enum class EnvPart { Back, Front }
-
-private fun DrawScope.drawEnvelope(flapOpen: Float, seal: Float, breathe: Float, part: EnvPart) {
+/** Brushed silver: base gradient, fine horizontal brushing, pearl sheen and a travelling glint. */
+private fun DrawScope.brushedSilver(glint: Float, base: List<Color>, sheen: Float = 1f) {
     val w = size.width; val h = size.height
-    // flap: folds open around the top edge. Its tip (and the clasp) stays clear of the bottom-anchored lockup text
-    val flapH = minOf(h * 0.46f, h - 134.dp.toPx()).coerceAtLeast(h * 0.26f)
-    val k = cos(flapOpen * PI).toFloat() // 1 closed … -1 open
-    val tip = flapH * k
-    val flap = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.5f, tip); close() }
-    if (part == EnvPart.Back) {
-        if (k <= 0f) {
-            // open: brass-foil lining with a fine diagonal pattern, behind the card
-            drawPath(flap, Brush.verticalGradient(listOf(Color(0xFF6E5427), Color(0xFF2A2112)), tip, 0f))
-            clipPath(flap) {
-                var x = -w; val st = 7.dp.toPx()
-                while (x < w * 2) { drawLine(Color(0x44F3E2B0), Offset(x, 0f), Offset(x + w * 0.4f, tip), 0.6f); x += st }
+    drawRect(Brush.linearGradient(base, Offset(0f, 0f), Offset(w * 0.35f, h)))
+    // brushing: hairlines of varying brightness (deterministic)
+    val step = 1.1.dp.toPx()
+    var y = 0f; var i = 0
+    while (y < h) {
+        val k = ((i * 7919) % 97) / 97f
+        drawLine(if (k > 0.5f) Color.White.copy(alpha = 0.05f + 0.06f * k) else Color.Black.copy(alpha = 0.03f + 0.04f * (1 - k)), Offset(0f, y), Offset(w, y), 0.6f)
+        y += step; i++
+    }
+    // pearl: faint rose / ice tints drifting across the sheet
+    drawRect(Brush.linearGradient(listOf(Color(0x14FFD9E6), Color.Transparent, Color(0x14CFE6FF), Color.Transparent), Offset(0f, h), Offset(w, 0f)), blendMode = BlendMode.Screen, alpha = sheen)
+    // anisotropic highlight band + slow glint
+    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.10f))))
+    val gx = w * (glint * 1.6f - 0.3f)
+    drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent), Offset(gx - w * 0.16f, 0f), Offset(gx + w * 0.16f, h)), blendMode = BlendMode.Plus)
+}
+
+/** Blind emboss: a lit edge and a shadow edge 0.8 px apart. */
+private fun DrawScope.embossRect(o: Offset, s: Size, r: Float) {
+    drawRoundRect(Color.White.copy(alpha = 0.55f), o + Offset(0.8f, 0.8f), s, CornerRadius(r), style = Stroke(0.8f))
+    drawRoundRect(Color.Black.copy(alpha = 0.28f), o, s, CornerRadius(r), style = Stroke(0.8f))
+}
+
+private fun DrawScope.embossStar(c: Offset, r: Float) {
+    fun star(cc: Offset) = Path().apply {
+        moveTo(cc.x, cc.y - r); quadraticTo(cc.x + r * 0.12f, cc.y - r * 0.12f, cc.x + r, cc.y)
+        quadraticTo(cc.x + r * 0.12f, cc.y + r * 0.12f, cc.x, cc.y + r); quadraticTo(cc.x - r * 0.12f, cc.y + r * 0.12f, cc.x - r, cc.y)
+        quadraticTo(cc.x - r * 0.12f, cc.y - r * 0.12f, cc.x, cc.y - r); close()
+    }
+    drawPath(star(c + Offset(0.8f, 0.8f)), Color.White.copy(alpha = 0.6f), style = Stroke(0.9f))
+    drawPath(star(c), Color.Black.copy(alpha = 0.32f), style = Stroke(0.9f))
+}
+
+private fun DrawScope.drawSleeveFront(glint: Float) {
+    val w = size.width; val h = size.height
+    val r = CornerRadius(12.dp.toPx())
+    // drop shadow, then the sheet
+    drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(5f, 12f), Size(w - 10f, h - 4f), r)
+    clipPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, w, h, r)) }) {
+        brushedSilver(glint, listOf(SilverHi, Silver, SilverMid, Color(0xFFBFC4CA)))
+        // embossed frame + an off-axis hairline (the "avant-garde" cut) with a small coordinate line
+        val i1 = 10.dp.toPx()
+        embossRect(Offset(i1, i1), Size(w - 2 * i1, h - 2 * i1), 6.dp.toPx())
+        val vx = w * 0.84f
+        drawLine(Color.Black.copy(alpha = 0.18f), Offset(vx, i1 + 2), Offset(vx, h - i1 - 2), 0.7f)
+        drawLine(Color.White.copy(alpha = 0.45f), Offset(vx + 0.8f, i1 + 2), Offset(vx + 0.8f, h - i1 - 2), 0.7f)
+        // tiny tick scale along the cut
+        var ty = h * 0.48f
+        while (ty < h - i1 - 6) { drawLine(Color.Black.copy(alpha = 0.22f), Offset(vx, ty), Offset(vx + 4.dp.toPx(), ty), 0.6f); ty += 5.dp.toPx() }
+        // edge bevel
+        drawRoundRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.8f), Color.Transparent, Color.Black.copy(alpha = 0.35f)), Offset.Zero, Offset(w, h)), cornerRadius = r, style = Stroke(1.2f))
+    }
+}
+
+private fun DrawScope.drawLidOuter(glint: Float) {
+    val w = size.width; val h = size.height
+    val r = 12.dp.toPx()
+    val shape = Path().apply {
+        // straight lid with chamfered lower corners
+        moveTo(r, 0f); lineTo(w - r, 0f); quadraticTo(w, 0f, w, r)
+        lineTo(w, h - 14.dp.toPx()); lineTo(w - 14.dp.toPx(), h); lineTo(14.dp.toPx(), h); lineTo(0f, h - 14.dp.toPx())
+        lineTo(0f, r); quadraticTo(0f, 0f, r, 0f); close()
+    }
+    drawPath(Path().apply { addPath(shape, Offset(0f, 4f)) }, Color.Black.copy(alpha = 0.22f))
+    clipPath(shape) {
+        brushedSilver(glint, listOf(Color(0xFFF4F5F7), Color(0xFFD3D6DB), Color(0xFFB9BEC5)), sheen = 1.3f)
+        val i1 = 10.dp.toPx()
+        drawLine(Color.Black.copy(alpha = 0.25f), Offset(i1, h - 6.dp.toPx()), Offset(w - i1, h - 6.dp.toPx()), 0.8f)
+        drawLine(Color.White.copy(alpha = 0.6f), Offset(i1, h - 6.dp.toPx() + 0.8f), Offset(w - i1, h - 6.dp.toPx() + 0.8f), 0.8f)
+    }
+    drawPath(shape, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.3f)), Offset.Zero, Offset(0f, h)), style = Stroke(1.1f))
+    // minimal mark: a hairline ring with the four-point star, blind-embossed, sitting on the lid edge
+    val c = Offset(w / 2, h - 2.dp.toPx())
+    val rr = 15.dp.toPx()
+    drawCircle(Color.Black.copy(alpha = 0.3f), rr, c + Offset(0f, 2.5f))
+    drawCircle(Brush.linearGradient(listOf(Color(0xFFF7F8FA), Color(0xFFB3B8BF), Color(0xFFE2E5E9)), c - Offset(rr, rr), c + Offset(rr, rr)), rr, c)
+    drawCircle(Color.White.copy(alpha = 0.7f), rr * 0.78f, c + Offset(0.7f, 0.7f), style = Stroke(0.8f))
+    drawCircle(Color.Black.copy(alpha = 0.3f), rr * 0.78f, c, style = Stroke(0.8f))
+    embossStar(c, rr * 0.48f)
+}
+
+private fun DrawScope.drawLidInner() {
+    val w = size.width; val h = size.height
+    val r = 12.dp.toPx()
+    val shape = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, w, h, CornerRadius(r))) }
+    clipPath(shape) {
+        drawRect(Brush.verticalGradient(listOf(Color(0xFFE9EBEE), Color(0xFFCDD1D6))))
+        // guilloché: fine concentric arcs around the hinge centre (security-print feel)
+        val c = Offset(w / 2, 0f)
+        var rad = 8.dp.toPx()
+        while (rad < w) { drawCircle(Color(0xFF8D939B).copy(alpha = 0.18f), rad, c, style = Stroke(0.6f)); rad += 3.2.dp.toPx() }
+        drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.18f), Color.Transparent), 0f, h * 0.4f))
+    }
+}
+
+/**
+ * Full-screen reveal in its own window: the sleeve flies from [origin] (window px) to the centre on a spring while the
+ * screen behind dims and blurs, the lid opens and the card is drawn out. Back / tapping outside reverses everything.
+ */
+@Composable
+private fun MemberReveal(state: MemberState, origin: androidx.compose.ui.geometry.Rect, hostView: android.view.View, freeze: Float?, onOpenPage: () -> Unit, onClosed: () -> Unit) {
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val fly = remember { Animatable(0f) }
+    val lid = remember { Animatable(0f) }
+    val card = remember { Animatable(0f) }
+    val scrim = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    val tilt by rememberTilt()
+    val glint by rememberInfiniteTransition(label = "reveal").animateFloat(0f, 1f, infiniteRepeatable(tween(6400, easing = LinearEasing), RepeatMode.Restart), label = "g")
+    fun close(then: () -> Unit = {}) {
+        if (closing) return
+        closing = true
+        scope.launch {
+            FFAudio.play(Sfx.CardFlip, 0.6f, 0.9f)
+            card.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f))
+            FFAudio.play(Sfx.FolderClose, 0.7f)
+            lid.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 380f))
+            haptics.tick()
+            launch { scrim.animateTo(0f, tween(300)) }
+            fly.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 320f))
+            onClosed(); then()
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (freeze != null) {
+            fly.snapTo(1f); scrim.snapTo(1f); lid.snapTo(if (freeze >= 2f) 1f else 0f); card.snapTo(if (freeze >= 3f) 1f else 0f)
+            return@LaunchedEffect
+        }
+        // 1) spring up and over to the centre, the world behind dims + blurs
+        launch { scrim.animateTo(1f, tween(380)) }
+        haptics.pop()
+        fly.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 210f))
+        // 2) lid swings open
+        FFAudio.play(Sfx.LetterOpen)
+        lid.animateTo(1f, spring(dampingRatio = 0.66f, stiffness = 150f))
+        // 3) the card is drawn out with a little overshoot
+        FFAudio.play(Sfx.CardFlip); haptics.engage()
+        card.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 130f))
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { close() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),
+    ) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        // window setup: full screen, transparent, our own scrim; Android 12+ blurs everything behind the window
+        val blurOk = remember(window) {
+            window != null && android.os.Build.VERSION.SDK_INT >= 31 && runCatching { (view.context.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).isCrossWindowBlurEnabled }.getOrDefault(false)
+        }
+        LaunchedEffect(window) {
+            window ?: return@LaunchedEffect
+            window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+            if (blurOk && android.os.Build.VERSION.SDK_INT >= 31) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.setWindowAnimations(0)
+        }
+        // blur radius follows the scrim in coarse steps (each step is a window relayout)
+        val blurStep = (scrim.value * 8).toInt()
+        LaunchedEffect(blurStep, window) {
+            if (window != null && blurOk && android.os.Build.VERSION.SDK_INT >= 31) runCatching {
+                val lp = window.attributes; lp.blurBehindRadius = (blurStep / 8f * 28f * view.resources.displayMetrics.density).toInt(); window.attributes = lp
             }
         }
-        return
-    }
-    val r = CornerRadius(10.dp.toPx())
-    val body = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, w, h, r)) }
-    drawRoundRect(Color.Black.copy(alpha = 0.5f), Offset(6f, 14f), Size(w - 12f, h - 4f), r)
-    clipPath(body) {
-        drawRect(Brush.linearGradient(listOf(Color(0xFF1B2D4D), Navy, NavyDeep), Offset(0f, 0f), Offset(w, h)))
-        // embossed twill: hairline pairs (lit edge + shadow edge) at 45°, very low contrast
-        val step = 3.2.dp.toPx()
-        var x = -h
-        while (x < w) {
-            drawLine(Color.White.copy(alpha = 0.035f), Offset(x, h), Offset(x + h, 0f), 0.7f)
-            drawLine(Color.Black.copy(alpha = 0.09f), Offset(x + 1.1f, h), Offset(x + h + 1.1f, 0f), 0.7f)
-            x += step
+        var rootPos by remember { mutableStateOf(Offset.Zero) }
+        BoxWithConstraints(
+            Modifier.fillMaxSize().onGloballyPositioned { rootPos = it.positionInWindow() }
+                .pointerInput(Unit) { detectTapGestures { close() } },
+        ) {
+            val sw = constraints.maxWidth.toFloat(); val sh = constraints.maxHeight.toFloat()
+            val dens = androidx.compose.ui.platform.LocalDensity.current.density
+            // the Archive is in another window: map its window coordinates into ours via screen positions
+            val hostLoc = remember { IntArray(2) }; val myLoc = remember { IntArray(2) }
+            hostView.getLocationOnScreen(hostLoc); view.getLocationOnScreen(myLoc)
+            val ox = origin.left + hostLoc[0] - myLoc[0] - rootPos.x
+            val oy = origin.top + hostLoc[1] - myLoc[1] - rootPos.y
+            val tw = minOf(sw * 0.88f, 440f * dens)
+            val th = tw * (origin.height / origin.width.coerceAtLeast(1f))
+            val cardH = tw * 0.9f / 1.586f
+            val lift = cardH * 0.80f * card.value
+            val tx0 = (sw - tw) / 2; val ty0 = (sh - th) / 2 + lift / 2
+            val k = fly.value
+            val x = ox + (tx0 - ox) * k; val y = oy + (ty0 - oy) * k
+            val wNow = origin.width + (tw - origin.width) * k
+            val sc = wNow / tw
+            // scrim (always; deeper where the window blur is unavailable)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (if (blurOk) 0.46f else 0.68f) * scrim.value)))
+            Box(
+                Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }.size((tw / dens).dp, (th / dens).dp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0f); scaleX = sc; scaleY = sc
+                        // a pop on the way: rises toward the viewer mid-flight
+                        val pop = kotlin.math.sin(k.coerceIn(0f, 1f) * PI.toFloat())
+                        rotationX = -tilt.y * 3f - 6f * pop; rotationY = tilt.x * 4f; cameraDistance = 16f * density
+                        shadowElevation = (6f + 28f * k) * density; shape = RoundedCornerShape(12.dp); clip = false
+                    }
+                    .pointerInput(Unit) { detectTapGestures { } },
+            ) {
+                SleeveScene(state, lid.value, card.value, glint, Offset(tilt.x, tilt.y), Modifier.fillMaxSize(),
+                    onCard = { if (card.value > 0.6f) { FFAudio.play(Sfx.Confirm); onOpenPage(); close() } })
+            }
+            // hint under the sleeve once the card is out
+            Text(tx("Tap the card for details · tap outside to close"), style = FFType.label(9.5.dsp, FontWeight.Medium), color = Color.White.copy(alpha = 0.75f * card.value),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.du))
         }
-        // paper formation (cloudy fibres) lifted out of the navy
-        val t = PaperTexture.get()
-        var yy = 0f
-        while (yy < h) { var xx = 0f; while (xx < w) { drawImage(t, dstOffset = androidx.compose.ui.unit.IntOffset(xx.toInt(), yy.toInt()), dstSize = IntSize(t.width, t.height), alpha = 0.10f, blendMode = BlendMode.Overlay); xx += t.width }; yy += t.height }
-        // soft top light and edge vignette
-        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent, Color(0x40000000))))
-        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x55000000)), Offset(w * 0.5f, h * 0.45f), w * 0.78f))
-        // hot-foil frame: double hairline with mitred corner ornaments
-        val i1 = 9.dp.toPx(); val i2 = 12.dp.toPx()
-        val fb = foilBrush(0f, 0f, w, h)
-        drawRoundRect(fb, Offset(i1, i1), Size(w - 2 * i1, h - 2 * i1), CornerRadius(6.dp.toPx()), style = Stroke(1.1f))
-        drawRoundRect(fb, Offset(i2, i2), Size(w - 2 * i2, h - 2 * i2), CornerRadius(4.dp.toPx()), style = Stroke(0.6f), alpha = 0.8f)
-        for ((cx, cy) in listOf(i2 to i2, w - i2 to i2, i2 to h - i2, w - i2 to h - i2)) drawStar4(Offset(cx, cy), 4.5.dp.toPx(), fb)
-        // back seams (diagonals) in foil, barely there
-        drawLine(Color(0x33E9D19A), Offset(i2, h - i2), Offset(w * 0.5f, h * 0.58f), 0.8f)
-        drawLine(Color(0x33E9D19A), Offset(w - i2, h - i2), Offset(w * 0.5f, h * 0.58f), 0.8f)
-        // a slow foil glint travelling across the sheet
-        val gx = w * (breathe * 1.4f - 0.2f)
-        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0x14F3E2B0), Color.Transparent), Offset(gx - w * 0.2f, 0f), Offset(gx + w * 0.2f, h)), blendMode = BlendMode.Plus)
-    }
-    if (k > 0f) {
-        // flap shadow onto the body, then the flap itself (slightly lighter navy, lit from above)
-        drawPath(Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * 0.5f, tip + 8f); close() }, Color(0x33000000))
-        drawPath(flap, Brush.verticalGradient(listOf(Color(0xFF223658), Color(0xFF17284A)), 0f, tip.coerceAtLeast(1f)))
-        clipPath(flap) {
-            val step = 3.2.dp.toPx(); var x = -h
-            while (x < w) { drawLine(Color.White.copy(alpha = 0.03f), Offset(x, h), Offset(x + h, 0f), 0.7f); x += step }
-        }
-        // foil hairline along the flap edges
-        drawPath(Path().apply { moveTo(10.dp.toPx(), 0f); lineTo(w * 0.5f, tip - 2f); lineTo(w - 10.dp.toPx(), 0f) }, foilBrush(0f, 0f, w, tip), style = Stroke(1.1f))
-    }
-    // brass clasp medallion at the flap tip: a minted coin with the four-point star; on opening it lifts and fades
-    if (seal < 1f && k > 0f) {
-        val c = Offset(w * 0.5f, tip - 2f + seal * -10f)
-        val rad = 18.dp.toPx() * (1f + 0.12f * seal)
-        val a = 1f - seal
-        drawCircle(Color.Black.copy(alpha = 0.45f * a), rad, c + Offset(1.5f, 4f))
-        drawCircle(foilBrush(c.x - rad, c.y - rad, c.x + rad, c.y + rad), rad, c, alpha = a)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF243A60), Color(0xFF0C1630)), c, rad * 0.8f), rad * 0.78f, c, alpha = a)
-        drawCircle(foilBrush(c.x + rad, c.y - rad, c.x - rad, c.y + rad), rad * 0.78f, c, style = Stroke(1.4f), alpha = a)
-        // reeded rim
-        for (i in 0 until 40) {
-            val ang = i / 40f * 2 * PI.toFloat()
-            drawLine(Color(0x55000000).copy(alpha = 0.33f * a), c + Offset(cos(ang) * rad * 0.86f, sin(ang) * rad * 0.86f), c + Offset(cos(ang) * rad * 0.98f, sin(ang) * rad * 0.98f), 0.8f)
-        }
-        drawStar4(c, rad * 0.52f, Brush.linearGradient(listOf(Color(0xFFF6EBCB), Color(0xFFC9A45C)), c - Offset(rad, rad), c + Offset(rad, rad)), a)
-        drawCircle(Color.White.copy(alpha = 0.35f * a), rad * 0.16f, c + Offset(-rad * 0.45f, -rad * 0.5f))
     }
 }
+
+
 
 // ----------------------------------------------------------------------------------- card
 
@@ -372,12 +499,12 @@ internal fun MemberCardFace(state: MemberState, tilt: Offset, compact: Boolean =
                 // holographic foil band, slides with tilt
                 val cx = size.width * (0.5f + 0.5f * tilt.x)
                 drawRect(Brush.linearGradient(
-                    0f to Color.Transparent, 0.45f to FFColors.Brass.copy(alpha = 0.05f), 0.5f to FFColors.BrassLight.copy(alpha = if (member) 0.16f else 0.08f),
+                    0f to Color.Transparent, 0.45f to Color(0xFFDDE3EA).copy(alpha = 0.05f), 0.5f to Color(0xFFF2F5F8).copy(alpha = if (member) 0.16f else 0.08f),
                     0.55f to FFColors.Cyan.copy(alpha = 0.05f), 1f to Color.Transparent,
                     start = Offset(cx - size.width * 0.5f, 0f), end = Offset(cx + size.width * 0.5f, size.height)), blendMode = BlendMode.Screen)
                 // chip
                 val chipO = Offset(26f * u, size.height * 0.40f); val chipS = Size(40f * u, 30f * u)
-                drawRoundRect(Brush.linearGradient(listOf(FFColors.BrassLight, FFColors.Brass, FFColors.BrassDeep), chipO, chipO + Offset(chipS.width, chipS.height)), chipO, chipS, CornerRadius(5f * u))
+                drawRoundRect(Brush.linearGradient(listOf(Color(0xFFE9ECEF), Color(0xFFB4B9C0), Color(0xFF878D95)), chipO, chipO + Offset(chipS.width, chipS.height)), chipO, chipS, CornerRadius(5f * u))
                 for (i in 1..2) drawLine(Color(0x66000000), Offset(chipO.x, chipO.y + chipS.height * i / 3), Offset(chipO.x + chipS.width, chipO.y + chipS.height * i / 3), 0.8f * u)
                 drawLine(Color(0x66000000), Offset(chipO.x + chipS.width / 2, chipO.y), Offset(chipO.x + chipS.width / 2, chipO.y + chipS.height), 0.8f * u)
                 // edge bevel
@@ -385,12 +512,13 @@ internal fun MemberCardFace(state: MemberState, tilt: Offset, compact: Boolean =
             }
         },
     ) {
-        val foil = Brush.linearGradient(listOf(FFColors.BrassLight, FFColors.Brass, FFColors.BrassDeep, FFColors.BrassLight))
+        // round 5: platinum foil to match the silver sleeve
+        val foil = Brush.linearGradient(listOf(Color(0xFFF4F6F8), Color(0xFFB9BEC6), Color(0xFF8E949C), Color(0xFFE6E9ED)))
         Column(Modifier.fillMaxSize().padding(horizontal = 20.du, vertical = 16.du)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("FOCUS FLIGHT CLUB", style = FFType.label(10.dsp, FontWeight.Bold).copy(brush = foil, letterSpacing = 0.22.em))
                 Spacer(Modifier.weight(1f))
-                Text(if (member) tx("MEMBER") else tx("FREE"), style = FFType.label(9.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.2.em), color = if (member) FFColors.BrassLight else FFColors.Steel300)
+                Text(if (member) tx("MEMBER") else tx("FREE"), style = FFType.label(9.dsp, FontWeight.SemiBold).copy(letterSpacing = 0.2.em), color = if (member) Color(0xFFE6E9ED) else FFColors.Steel300)
             }
             Spacer(Modifier.weight(1f))
             Text(

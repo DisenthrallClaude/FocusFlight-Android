@@ -247,7 +247,8 @@ fun androidx.compose.foundation.layout.BoxScope.UpdateCard() {
                     Box(Modifier.fillMaxWidth(s.progress.coerceIn(0.02f, 1f)).height(6.du).background(Brush.horizontalGradient(listOf(FFColors.CyanDeep, FFColors.Cyan)), CircleShape))
                 }
                 Spacer(Modifier.height(6.du))
-                Text("${(s.progress * 100).toInt()}%  ·  ${s.bytes / 1_048_576} MB", style = FFType.label(9.5.dsp), color = FFColors.Steel300)
+                Text("${(s.progress * 100).toInt()}%  ·  ${s.bytes / 1_048_576} / ${(info.size.takeIf { it > 0 } ?: info.parts.sumOf { it.size }) / 1_048_576} MB" + (if (s.source.isNotBlank()) "  ·  ${s.source}" else ""),
+                    style = FFType.label(9.5.dsp), color = FFColors.Steel300, maxLines = 1)
             }
             is com.focusflight.core.network.UpdateState.Ready ->
                 com.focusflight.core.designsystem.components.MetalButton(tx("Install"), { com.focusflight.core.network.Updater.install(ctx, s.file) }, height = 42.du)

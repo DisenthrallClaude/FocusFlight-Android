@@ -231,8 +231,10 @@ private fun seatGeometry(lay: CabinLayout): List<SeatGeo> {
         val y = 42f + i * pitch
         lay.cols.forEachIndexed { ci, (c, x) ->
             val edge = ci == 0 || ci == lay.cols.size - 1
-            val w = (if (edge) 55f else 47f) * k
+            // round 5: rects keep the exact aspect of the re-cut pod photos (window pod 244×281, aisle pods 208/206×265),
+            // so the shell and the window slit are never squeezed or cropped when drawn
             val h = 62f * k
+            val w = h * (if (edge) 244f / 281f else 207f / 265f)
             out += SeatGeo("$r$c", Rect(x - w / 2, y, x + w / 2, y + h), ci, r, edge, mirror = ci == lay.cols.size - 1)
         }
     }

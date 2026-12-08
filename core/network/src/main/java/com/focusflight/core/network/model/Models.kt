@@ -44,4 +44,10 @@ data class UpdateInfo(
     @SerializedName("size") val size: Long = 0,
     @SerializedName("minSdk") val minSdk: Int = 26,
     @SerializedName("force") val force: Boolean = false,
+    /** Round 5: the APK split into < 20 MB parts (joined + verified against [sha256]). */
+    val parts: List<UpdatePart> = emptyList(),
+    /** Base URLs the parts are published under (part URL = base + name). */
+    val partBases: List<String> = emptyList(),
 )
+
+data class UpdatePart(val name: String, val size: Long, val sha256: String)

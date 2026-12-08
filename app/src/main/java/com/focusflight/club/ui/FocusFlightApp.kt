@@ -150,7 +150,13 @@ fun FocusFlightApp(
         }
     }
     // in-app updates: on launch, then the Updater itself limits re-checks to once a day
-    LaunchedEffect(prefs.settings.autoUpdate) { if (prefs.settings.autoUpdate && !demo && globePreview == null) com.focusflight.core.network.Updater.check(ctx) }
+    // round 5: check on every launch (Wi‑Fi → pre-download in the background) + a daily WorkManager check that notifies
+    LaunchedEffect(prefs.settings.autoUpdate) {
+        if (!demo && globePreview == null) {
+            com.focusflight.core.network.Updater.schedule(ctx, prefs.settings.autoUpdate)
+            if (prefs.settings.autoUpdate) com.focusflight.core.network.Updater.check(ctx)
+        }
+    }
     // home globe: the last flights as glowing arcs, major airports as city points
     val recent by graph.flights.flights().collectAsState(initial = emptyList())
     val homeRoutes = remember(recent) { recent.take(6).map { com.focusflight.feature.focus.globe.GlobeRoute(it.from.lat, it.from.lon, it.to.lat, it.to.lon, it.status == com.focusflight.core.data.FlightStatus.COMPLETED) } }

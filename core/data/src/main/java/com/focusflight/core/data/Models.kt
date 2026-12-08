@@ -80,7 +80,8 @@ enum class TakeoffCity(private val en: String, val key: String?) {
     Random("Random", null), Harbor("Harbor", "harbor"), Isles("Isles", "isles"), Delta("Delta", "delta"), Bay("Bay", "bay");
     val label: String get() = tx(en)
     companion object {
-        val scenes = listOf("harbor", "isles", "delta", "bay")
+        // round 5: the 3D "isles" scene is out of the random rotation (still selectable explicitly)
+        val scenes = listOf("harbor", "delta", "bay")
         fun pick(choice: TakeoffCity, last: String? = null, rnd: kotlin.random.Random = kotlin.random.Random.Default): String =
             choice.key ?: scenes.filter { it != last }.random(rnd)
     }

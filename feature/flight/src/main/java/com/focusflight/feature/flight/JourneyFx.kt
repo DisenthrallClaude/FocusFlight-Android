@@ -131,8 +131,9 @@ internal fun Contrails(pos: Offset, heading: Float, spanPx: Float, alpha: Float,
  * They bloom more at night.
  */
 @Composable
-internal fun NavLights(heading: Float, span: Float, now: Long) {
+internal fun NavLights(heading: Float, span: Float, clock: () -> Long) {
     Canvas(Modifier.fillMaxSize()) {
+        val now = clock()
         val c = Offset(size.width / 2, size.height / 2)
         val hr = Math.toRadians(heading.toDouble())
         val fwd = Offset(sin(hr).toFloat(), -cos(hr).toFloat())
@@ -157,6 +158,71 @@ internal fun NavLights(heading: Float, span: Float, now: Long) {
         light(l, Color.White, strobe, glow * 1.5f); light(r, Color.White, strobe, glow * 1.5f); light(tail, Color.White, strobe * 0.7f, glow)
         val beacon = (sin(now / 1000.0 * 2 * PI).toFloat()).coerceAtLeast(0f).let { it * it * it }
         light(body, Color(0xFFFF2020), beacon, glow * 1.2f)
+    }
+}
+
+// ============================================================================ round 5 light effects
+// All three read the frame clock only inside their draw lambda: per-frame motion costs a redraw, never a recomposition.
+
+/**
+ * Light stream along the route ahead: a faint hairline from the aircraft to the horizon with a bright pulse that
+ * travels forward along it every 2.6 s (projected route points, so it follows the real great circle on screen).
+ */
+@Composable
+internal fun RouteStream(pts: () -> List<Offset>, frame: () -> Long, alpha: Float, reduceMotion: Boolean) {
+    if (alpha <= 0.01f) return
+    Canvas(Modifier.fillMaxSize()) {
+        val p = pts()
+        if (p.size < 2) return@Canvas
+        val cum = FloatArray(p.size)
+        for (i in 1 until p.size) cum[i] = cum[i - 1] + (p[i] - p[i - 1]).getDistance()
+        val len = cum.last()
+        if (len < 8f) return@Canvas
+        val wBase = 1.6.dp.toPx()
+        for (i in 1 until p.size) {
+            val fade = 1f - cum[i] / len
+            drawLine(Color.White.copy(alpha = 0.22f * alpha * (0.35f + 0.65f * fade)), p[i - 1], p[i], wBase, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        if (reduceMotion) return@Canvas
+        val head = ((frame() % 2600L) / 2600f) * len * 1.15f
+        val tail = len * 0.22f
+        for (i in 1 until p.size) {
+            val mid = (cum[i - 1] + cum[i]) / 2f
+            val d = head - mid
+            if (d < 0f || d > tail) continue
+            val k = (1f - d / tail).let { it * it } * (1f - mid / len * 0.6f)
+            drawLine(Color(0xFFE9F6FF).copy(alpha = 0.10f * alpha * k), p[i - 1], p[i], wBase * 5f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color.White.copy(alpha = 0.85f * alpha * k), p[i - 1], p[i], wBase * 1.4f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+}
+
+/** Fading wake: two thin engine streaks that thin out and fade behind the aircraft, with a slow shimmer. */
+@Composable
+internal fun LightWake(pos: Offset, heading: Float, spanPx: Float, alpha: Float, clock: () -> Long) {
+    Canvas(Modifier.fillMaxSize()) {
+        val t = clock() / 1000.0
+        val hr = Math.toRadians(heading.toDouble())
+        val fwd = Offset(sin(hr).toFloat(), -cos(hr).toFloat())
+        val right = Offset(cos(hr).toFloat(), sin(hr).toFloat())
+        val len = max(size.width, size.height) * 0.55f
+        val shimmer = 0.85f + 0.15f * sin(t * 1.7).toFloat()
+        for (side in listOf(-1f, 1f)) {
+            val start = pos + right * (side * spanPx * 0.17f) - fwd * (spanPx * 0.12f)
+            val end = start - fwd * len + right * (side * spanPx * 0.05f)
+            drawLine(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f * alpha * shimmer), Color.White.copy(alpha = 0f)), start, end), start, end, spanPx * 0.016f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f * alpha), Color.White.copy(alpha = 0f)), start, end), start, end, spanPx * 0.07f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+}
+
+/** Soft glow under the aircraft that breathes very slowly (lifts it off the map). */
+@Composable
+internal fun PlaneHalo(pos: Offset, spanPx: Float, clock: () -> Long) {
+    Canvas(Modifier.fillMaxSize()) {
+        val k = 0.85f + 0.15f * sin(clock() / 1000.0 * 2 * PI / 6.0).toFloat()
+        val r = spanPx * 0.62f * k
+        drawCircle(Brush.radialGradient(listOf(Color(0x33DCEBFF), Color(0x14DCEBFF), Color.Transparent), pos, r), r, pos)
     }
 }
 

@@ -55,7 +55,7 @@ class CityFrame(val meta: CityMeta, val wPx: Float, val hPx: Float) {
 fun CityStage(meta: CityMeta, push: () -> Float, drift: () -> Offset, modifier: Modifier = Modifier, alpha: () -> Float = { 1f }) {
     val ctx = LocalContext.current
     val inspection = LocalInspectionMode.current
-    var useFilament by remember { mutableStateOf<Boolean?>(if (inspection || FilamentSupport.disabledForTests || com.focusflight.core.designsystem.FFPerf.tier == com.focusflight.core.designsystem.Tier.Low) false else FilamentSupport.available) }
+    var useFilament by remember { mutableStateOf<Boolean?>(if (inspection || FilamentSupport.disabledForTests || com.focusflight.core.designsystem.FFPerf.tier != com.focusflight.core.designsystem.Tier.High) false else FilamentSupport.available) }
     LaunchedEffect(Unit) { if (useFilament == null) useFilament = withContext(Dispatchers.IO) { FilamentSupport.check(ctx) } }
     var filamentReady by remember { mutableStateOf(false) }
     val plate = rememberAsset("cities/${meta.name}.jpg")
