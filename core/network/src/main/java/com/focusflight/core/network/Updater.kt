@@ -100,7 +100,7 @@ object Updater {
 
     /** Part base URLs: the manifest's list, raw GitHub ones also through the accelerators. */
     fun partBases(ctx: Context, info: UpdateInfo): List<String> = info.partBases.flatMap { b ->
-        if (isGh(b) && !b.contains("http", 8)) ghMirrors(ctx).map { m -> if (m.isEmpty()) b else m + b } else listOf(b)
+        if (isGh(b) && b.indexOf("http", 8) < 0) ghMirrors(ctx).map { m -> if (m.isEmpty()) b else m + b } else listOf(b)
     }.map { if (it.endsWith("/")) it else "$it/" }.distinct()
 
     private fun installedCode(ctx: Context): Long = runCatching {

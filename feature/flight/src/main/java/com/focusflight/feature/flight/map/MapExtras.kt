@@ -80,6 +80,6 @@ object TilePrefetch {
                 })
             }
         }
-        if (seen.size > 4000) synchronized(seen) { val it = seen.iterator(); repeat(2000) { if (it.hasNext()) { it.next(); it.remove() } } }
+        if (seen.size > 4000) synchronized(seen) { val iter = seen.iterator(); repeat(2000) { if (iter.hasNext()) { iter.next(); iter.remove() } } }
     }
 }
